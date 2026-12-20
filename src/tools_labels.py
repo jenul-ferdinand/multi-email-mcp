@@ -2,6 +2,7 @@
 
 from multi_email_mcp import auth
 from multi_email_mcp.models import (
+    Deleted,
     Label,
     ThreadLabels,
 )
@@ -60,3 +61,52 @@ def modify_thread_labels(
             }
         ),
     )
+
+
+@tool
+def create_label(name: str) -> Label:
+    """Create a label.
+
+    Use a slash for a nested label, such as Bills/2026. Gmail shows it under
+    Bills once a label named Bills exists.
+    """
+    made = auth.call(
+        auth.client()
+        .users()
+        .labels()
+        .create(
+            userId="me",
+            body={
+                "name": name,
+                "labelListVisibility": "labelShow",
+                "messageListVisibility": "show",
+            },
+        )
+    )
+    return Label(
+        id=made["id"], name=made["name"], type=made.get("type", "user")
+    )
+
+
+@tool
+def update_label(label_id: str, name: str) -> Label:
+    """Rename a label. Messages that carry it keep it."""
+    changed = auth.call(
+        auth.client()
+        .users()
+        .labels()
+        .patch(userId="me", id=label_id, body={"name": name})
+    )
+    return Label(
+        id=changed["id"], name=changed["name"], type=changed.get("type", "user")
+    )
+
+
+@tool
+def delete_label(label_id: str) -> Deleted:
+    """Delete a label for good.
+
+    The label comes off every message that carried it. The messages stay.
+    """
+    auth.call(auth.client().users().labels().delete(userId="me", id=label_id))
+    return Deleted(id=label_id)
