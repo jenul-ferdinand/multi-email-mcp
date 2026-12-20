@@ -1,13 +1,26 @@
-"""Tools that write drafts. Nothing here sends mail."""
+"""Tools that write, read, change and delete drafts."""
 
-import base64
-from email.message import EmailMessage
+from typing import Annotated
 
-from multi_email_mcp import auth, parsing
+from pydantic import Field
+
+from multi_email_mcp import auth, compose, parsing
 from multi_email_mcp.models import (
+    Deleted,
+    Draft,
+    DraftList,
     DraftRef,
+    DraftSummary,
 )
 from multi_email_mcp.registry import tool
+
+
+def _ref(d):
+    return DraftRef(
+        draft_id=d["id"],
+        message_id=d["message"]["id"],
+        thread_id=d["message"].get("threadId", ""),
+    )
 
 
 @tool
@@ -19,19 +32,14 @@ def create_draft(
     bcc: str = "",
     reply_to_thread_id: str = "",
 ) -> DraftRef:
-    """Create a draft for the user to review and send from Gmail.
+    """Create a draft for the user to review.
 
-    This server never sends mail. Give reply_to_thread_id to draft a reply
-    inside an existing thread.
+    Nothing is sent: the user sends it from Gmail, or send_message sends it
+    by draft id. Give reply_to_thread_id to draft a reply inside an existing
+    thread.
     """
     gmail = auth.client()
-    msg = EmailMessage()
-    msg["To"] = to
-    msg["Subject"] = subject
-    if cc:
-        msg["Cc"] = cc
-    if bcc:
-        msg["Bcc"] = bcc
+    msg = compose.new(to, subject, body, cc, bcc)
     message = {}
     if reply_to_thread_id:
         t = auth.call(
@@ -44,20 +52,131 @@ def create_draft(
                 metadataHeaders=["Message-ID", "References"],
             )
         )
-        h = parsing.headers(t["messages"][-1])
-        if h.get("message-id"):
-            msg["In-Reply-To"] = h["message-id"]
-            msg["References"] = (
-                h.get("references", "") + " " + h["message-id"]
-            ).strip()
+        compose.thread_under(msg, parsing.headers(t["messages"][-1]))
         message["threadId"] = reply_to_thread_id
-    msg.set_content(body)
-    message["raw"] = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+    message["raw"] = compose.raw(msg)
     d = auth.call(
         gmail.users().drafts().create(userId="me", body={"message": message})
     )
-    return DraftRef(
-        draft_id=d["id"],
-        message_id=d["message"]["id"],
-        thread_id=d["message"].get("threadId", ""),
+    return _ref(d)
+
+
+@tool
+def get_draft(
+    draft_id: str,
+    max_chars_per_message: Annotated[int, Field(ge=1)] = 20000,
+) -> Draft:
+    """Read one draft: recipients, subject, body and attachment list."""
+    gmail = auth.client()
+    d = auth.call(
+        gmail.users().drafts().get(userId="me", id=draft_id, format="full")
     )
+    return Draft(
+        draft_id=d["id"],
+        message=parsing.message(gmail, d["message"], max_chars_per_message),
+    )
+
+
+@tool
+def list_drafts(
+    query: str = "",
+    max_results: Annotated[int, Field(ge=1, le=50)] = 20,
+    page_token: str = "",
+) -> DraftList:
+    """List drafts, newest first, with recipients and subject for each.
+
+    query takes Gmail search syntax, such as to:someone or subject:rates.
+    """
+    gmail = auth.client()
+    listing = auth.call(
+        gmail.users()
+        .drafts()
+        .list(
+            userId="me",
+            q=query or None,
+            maxResults=max_results,
+            pageToken=page_token or None,
+        )
+    )
+    ids = [d["id"] for d in listing.get("drafts", [])]
+    drafts = gmail.users().drafts()
+    loaded = auth.call_many(
+        gmail,
+        {
+            did: lambda did=did: drafts.get(
+                userId="me",
+                id=did,
+                format="metadata",
+            )
+            for did in ids
+        },
+    )
+    out = []
+    for did in ids:
+        d = loaded.get(did)
+        if not d:
+            out.append(DraftSummary(draft_id=did, error="could not load"))
+            continue
+        m = d["message"]
+        h = parsing.headers(m)
+        out.append(
+            DraftSummary(
+                draft_id=did,
+                message_id=m["id"],
+                thread_id=m.get("threadId", ""),
+                to=h.get("to", ""),
+                subject=h.get("subject", ""),
+                date=parsing.date(m),
+                snippet=m.get("snippet", ""),
+            )
+        )
+    return DraftList(drafts=out, next_page_token=listing.get("nextPageToken"))
+
+
+@tool
+def update_draft(
+    draft_id: str,
+    to: str = "",
+    subject: str = "",
+    body: str = "",
+    cc: str = "",
+    bcc: str = "",
+) -> DraftRef:
+    """Change parts of a draft.
+
+    An argument left empty keeps what the draft has. The draft stays in its
+    thread. Attachments on the draft are dropped, so recreate a draft that
+    has files.
+    """
+    gmail = auth.client()
+    d = auth.call(
+        gmail.users().drafts().get(userId="me", id=draft_id, format="full")
+    )
+    old = d["message"]
+    h = parsing.headers(old)
+    msg = compose.new(
+        to or h.get("to", ""),
+        subject or h.get("subject", ""),
+        body or parsing.body(gmail, old),
+        cc or h.get("cc", ""),
+        bcc or h.get("bcc", ""),
+    )
+    for name in ("In-Reply-To", "References"):
+        if h.get(name.lower()):
+            msg[name] = h[name.lower()]
+    message = {"raw": compose.raw(msg)}
+    if old.get("threadId"):
+        message["threadId"] = old["threadId"]
+    changed = auth.call(
+        gmail.users()
+        .drafts()
+        .update(userId="me", id=draft_id, body={"message": message})
+    )
+    return _ref(changed)
+
+
+@tool
+def delete_draft(draft_id: str) -> Deleted:
+    """Delete a draft for good. It does not go to Trash."""
+    auth.call(auth.client().users().drafts().delete(userId="me", id=draft_id))
+    return Deleted(id=draft_id)

@@ -60,14 +60,16 @@ Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pyt
 | --- | --- |
 | `get_profile` | Signed-in address and mailbox totals |
 | `search_threads` | Gmail query search, newest first, with paging |
-| `get_thread` | Headers, text body and attachment list for each message |
-| `get_threads` | The same for up to 25 threads in one request |
+| `get_thread`, `get_threads` | Headers, text body and attachment list for each message, for one thread or up to 25 in one request |
+| `get_message` | The same for one message |
 | `download_attachment` | Saves one attachment to disk and returns the path |
-| `list_labels` | Label ids and names |
-| `modify_thread_labels` | Add or remove labels (archive, mark read, star) |
-| `trash_thread`, `untrash_thread` | Move to Trash and back |
-| `create_draft` | Writes a draft, optionally as a reply |
+| `list_labels`, `create_label`, `update_label`, `delete_label` | List, create, rename and delete labels |
+| `modify_thread_labels`, `modify_message_labels` | Add or remove labels (archive, mark read, star) on a thread or on one message |
+| `trash_thread`, `untrash_thread`, `trash_message`, `untrash_message` | Move to Trash and back |
+| `mark_thread_spam`, `unmark_thread_spam`, `mark_message_spam`, `unmark_message_spam` | Move to spam and back |
+| `create_draft`, `get_draft`, `list_drafts`, `update_draft`, `delete_draft` | Write, read, list, change and delete drafts |
+| `send_message`, `reply`, `forward` | Send a new message or a draft, reply in a thread, forward with attachments |
 
-The Google permission (`gmail.modify`) would allow sending, but the server has no send tool. It cannot delete mail permanently.
+`send_message`, `reply` and `forward` send straight away and can't be undone. The server can't delete received mail for good, only move it to Trash. Deleting a draft or a label is permanent.
 
 Python 3.11+. Unofficial and not affiliated with Google. MIT licensed.

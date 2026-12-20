@@ -17,6 +17,8 @@ from multi_email_mcp import (  # noqa: F401
     tools_attachments,
     tools_drafts,
     tools_labels,
+    tools_messages,
+    tools_send,
     tools_threads,
 )
 from multi_email_mcp.registry import TOOLS

@@ -15,7 +15,7 @@ def part(mime, text=None, **extra):
 
 
 def test_html_to_text_keeps_link_targets_and_drops_scripts():
-    text = parsing._html_to_text(
+    text = parsing.html_to_text(
         '<head><title>t</title></head><p>Pay <a href="https://x.test/p">here'
         "</a></p><script>track()</script><style>p{}</style>"
     )
@@ -23,12 +23,12 @@ def test_html_to_text_keeps_link_targets_and_drops_scripts():
 
 
 def test_html_to_text_breaks_blocks_and_collapses_space():
-    text = parsing._html_to_text("<div>one&nbsp; two</div><div>three</div>")
+    text = parsing.html_to_text("<div>one&nbsp; two</div><div>three</div>")
     assert text == "one two\nthree"
 
 
 def test_html_to_text_ignores_non_http_links():
-    assert parsing._html_to_text('<a href="mailto:a@b.c">mail</a>') == "mail"
+    assert parsing.html_to_text('<a href="mailto:a@b.c">mail</a>') == "mail"
 
 
 def test_b64_accepts_missing_padding():

@@ -5,13 +5,11 @@ Gmail client is faked.
 """
 
 import base64
-from unittest.mock import MagicMock
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 
 from multi_email_mcp import (
-    auth,
     config,
     registry,
     server,
@@ -45,45 +43,6 @@ MESSAGE = {
         ],
     },
 }
-
-
-class Batch:
-    """Stands in for a Gmail batch request: it only remembers its ids."""
-
-    def __init__(self, callback):
-        self.callback, self.ids = callback, []
-
-    def add(self, request, request_id):
-        self.ids.append(request_id)
-
-
-@pytest.fixture
-def gmail(monkeypatch):
-    """Replace the Gmail client.
-
-    auth.call returns whatever was queued, raising it if it is an exception.
-    A batch answers each thread id from gmail.batch and fails the ids that
-    are missing from it.
-    """
-    client = MagicMock()
-    client.queue, client.batch = [], {}
-    client.new_batch_http_request.side_effect = Batch
-
-    def call(request):
-        if isinstance(request, Batch):
-            for tid in request.ids:
-                hit = client.batch.get(tid)
-                error = None if hit else Exception("failed in batch")
-                request.callback(tid, hit, error)
-            return None
-        answer = client.queue.pop(0)
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
-
-    monkeypatch.setattr(auth, "client", lambda: client)
-    monkeypatch.setattr(auth, "call", call)
-    return client
 
 
 def test_get_thread_reads_body_and_attachments(gmail):
@@ -162,7 +121,7 @@ def test_download_attachment_saves_once_and_refuses_to_overwrite(
 def test_server_is_named_after_the_account_and_has_every_tool():
     mcp = server.build()
     assert mcp.name == "gmail-test"
-    assert len(registry.TOOLS) == 10
+    assert len(registry.TOOLS) == 28
 
 
 @pytest.mark.anyio

@@ -49,6 +49,7 @@ class Attachment(BaseModel):
 
 class Message(BaseModel):
     id: str
+    thread_id: str = ""
     sender: str
     to: str
     cc: str
@@ -95,5 +96,45 @@ class TrashResult(BaseModel):
 
 class DraftRef(BaseModel):
     draft_id: str
+    message_id: str
+    thread_id: str
+
+
+class MessageLabels(BaseModel):
+    id: str
+    thread_id: str
+    label_ids: list[str]
+
+
+class Deleted(BaseModel):
+    id: str = Field(description="Id of what was deleted")
+
+
+class Draft(BaseModel):
+    draft_id: str
+    message: Message
+
+
+class DraftSummary(BaseModel):
+    draft_id: str
+    message_id: str = ""
+    thread_id: str = ""
+    to: str = ""
+    subject: str = ""
+    date: str = ""
+    snippet: str = ""
+    error: str | None = Field(
+        default=None, description="Set when this draft could not be loaded"
+    )
+
+
+class DraftList(BaseModel):
+    drafts: list[DraftSummary]
+    next_page_token: str | None = Field(
+        default=None, description="Pass as page_token to get the next page"
+    )
+
+
+class SentMessage(BaseModel):
     message_id: str
     thread_id: str
