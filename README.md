@@ -1,0 +1,72 @@
+[![ci](https://github.com/jenul-ferdinand/multi-email-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/jenul-ferdinand/multi-email-mcp/actions/workflows/ci.yml "ci") [![python](https://img.shields.io/badge/python-3.11%2B-blue?logo=python&logoColor=white)](pyproject.toml "python") [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE "license") [![mcp](https://img.shields.io/badge/MCP-server-f2695c)](https://modelcontextprotocol.io "Model Context Protocol") [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv "uv") [![ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff "ruff")
+
+![Multi Email MCP](.github/banner.png)
+
+I made this to clean up and organise emails for my family and myself, my dad's and mum's inboxes are very unorganised. It's a local MCP server that gives Claude Code access to several email accounts at once, one copy per mailbox. Gmail only for now, Yahoo is planned. It's one piece of a family agent setup I'm still building, to manage our financial documents and other paperwork.
+
+Other Gmail MCP servers exist and some handle multiple accounts. I wrote my own because it's a few hundred lines of Python I can read in full before trusting it with my parents' mailboxes, and it only does what I add to it.
+
+## Set up once
+
+Google ties the sign-in to an OAuth client you create, so you need your own project in the [Google Cloud console](https://console.cloud.google.com/).
+
+1. Create a project and enable the Gmail API for it.
+2. Under Google Auth Platform, fill in Branding (the app name is what people see when they sign in) and pick External as the audience.
+3. Under Clients, create an OAuth client of type Desktop app and download its JSON.
+4. Save that file as `~/.config/multi-email-mcp/credentials.json` and make it owner-only (`chmod 600`).
+5. On the Audience page, click Publish app. Left in Testing, Google expires every sign-in after seven days and only lets listed test users in.
+
+A published app that Google hasn't verified shows an "unverified app" warning at sign-in. Click Advanced, then continue.
+
+## Add an account
+
+Do this for each mailbox. Pick a short name for it (e.g., `monash`, `dad`, `mum`): lowercase letters, digits and dashes.
+
+<br/>
+
+1. Sign in, on the same machine as your browser:
+
+   ```sh
+   uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp dad auth
+   ```
+
+   Open the printed URL and sign in as that account. Its owner has to approve the access. The command prints the address it signed in as, so check it matches the name you gave. Run this again when a tool reports that the sign-in expired.
+
+<br/>
+
+2. Register a server for it with Claude Code, then restart Claude Code:
+
+   ```sh
+   claude mcp add -s user gmail-dad -- uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp dad
+   ```
+  
+<br/>
+
+The tools show up under `gmail-dad`. To run a cloned copy, use `uv run --project /path/to/multi-email-mcp` in place of `uvx --from ...`.
+
+## Credentials
+
+No secrets are stored in the repo. `~/.config/multi-email-mcp/` holds `credentials.json` and one token per account in `tokens/<name>.json`, all owner-only. Anyone who can read a token file can read that mailbox, so keep this folder out of synced or backed-up locations you don't control.
+
+To remove an account, delete its token file and run `claude mcp remove` for its server.
+
+## Development
+
+Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned Gmail data, `test_smoke_*` for starting the real command. After adding a file to `src/`, or deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `get_profile` | Signed-in address and mailbox totals |
+| `search_threads` | Gmail query search, newest first, with paging |
+| `get_thread` | Headers, text body and attachment list for each message |
+| `download_attachment` | Saves one attachment to disk and returns the path |
+| `list_labels` | Label ids and names |
+| `modify_thread_labels` | Add or remove labels (archive, mark read, star) |
+| `trash_thread`, `untrash_thread` | Move to Trash and back |
+| `create_draft` | Writes a draft, optionally as a reply |
+
+The Google permission (`gmail.modify`) would allow sending, but the server has no send tool. It cannot delete mail permanently.
+
+Python 3.11+. Unofficial and not affiliated with Google. MIT licensed.
