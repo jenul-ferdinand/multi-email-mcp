@@ -56,3 +56,20 @@ def test_allowed_resolves_links_and_dots_before_checking(outbox, tmp_path):
     for path in (secret, outbox / "link", outbox / ".." / "secret"):
         assert config.allowed(str(path)) is None
     assert config.allowed(str(outbox) + "-other/file") is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("1", True), ("true", True), ("YES", True), ("on", True)]
+    + [("", False), ("0", False), ("false", False), ("no", False)],
+)
+def test_read_only_follows_the_environment(monkeypatch, value, expected):
+    monkeypatch.setenv("MULTI_EMAIL_MCP_READ_ONLY", value)
+    config.use("dad-gmail")
+    assert config.READ_ONLY is expected
+
+
+def test_read_only_is_off_when_unset(monkeypatch):
+    monkeypatch.delenv("MULTI_EMAIL_MCP_READ_ONLY", raising=False)
+    config.use("dad-gmail")
+    assert config.READ_ONLY is False
