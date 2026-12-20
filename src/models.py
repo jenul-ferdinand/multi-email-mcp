@@ -1,0 +1,96 @@
+"""Shapes of what the tools return.
+
+Returning these instead of plain dicts makes the MCP library publish an output
+schema per tool, and a misspelt or missing field fails here, not at the agent.
+Google's own API payloads are deliberately not modelled.
+"""
+
+from pydantic import BaseModel, Field
+
+
+class Profile(BaseModel):
+    email_address: str
+    messages_total: int
+    threads_total: int
+
+
+class ThreadSummary(BaseModel):
+    id: str
+    subject: str = ""
+    sender: str = Field(
+        default="", description="From header of the latest message"
+    )
+    to: str = ""
+    date: str = Field(
+        default="", description="Local time of the latest message"
+    )
+    snippet: str = ""
+    message_count: int = 0
+    label_ids: list[str] = []
+    error: str | None = Field(
+        default=None, description="Set when this thread could not be loaded"
+    )
+
+
+class SearchResult(BaseModel):
+    threads: list[ThreadSummary]
+    result_size_estimate: int
+    next_page_token: str | None = Field(
+        default=None, description="Pass as page_token to get the next page"
+    )
+
+
+class Attachment(BaseModel):
+    index: int = Field(description="Position to give download_attachment")
+    filename: str
+    mime_type: str
+    size: int
+
+
+class Message(BaseModel):
+    id: str
+    sender: str
+    to: str
+    cc: str
+    date: str
+    subject: str
+    label_ids: list[str]
+    body: str
+    truncated: bool = Field(
+        default=False,
+        description="True when body was cut at max_chars_per_message",
+    )
+    attachments: list[Attachment]
+
+
+class Thread(BaseModel):
+    id: str
+    messages: list[Message]
+
+
+class SavedAttachment(BaseModel):
+    path: str
+    size: int
+    mime_type: str
+
+
+class Label(BaseModel):
+    id: str
+    name: str
+    type: str = Field(description="system or user")
+
+
+class ThreadLabels(BaseModel):
+    id: str
+    label_ids: list[str]
+
+
+class TrashResult(BaseModel):
+    id: str
+    trashed: bool
+
+
+class DraftRef(BaseModel):
+    draft_id: str
+    message_id: str
+    thread_id: str
