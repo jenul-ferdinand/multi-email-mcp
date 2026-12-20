@@ -1,6 +1,6 @@
 """Tools that list labels and change them on threads."""
 
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -35,29 +35,10 @@ COLORS = {
     "dark_pink": ("#83334c", "#ffffff"),
     "brown": ("#7a4706", "#ffffff"),
 }
-Color = Literal[
-    "black",
-    "dark_gray",
-    "gray",
-    "light_gray",
-    "white",
-    "red",
-    "orange",
-    "yellow",
-    "green",
-    "mint",
-    "teal",
-    "blue",
-    "purple",
-    "pink",
-    "dark_red",
-    "dark_orange",
-    "dark_green",
-    "dark_blue",
-    "dark_purple",
-    "dark_pink",
-    "brown",
-]
+if TYPE_CHECKING:
+    Color = str
+else:
+    Color = Literal[tuple(COLORS)]
 Listed = Literal["show", "show_if_unread", "hide"]
 LISTED = {
     "show": "labelShow",
