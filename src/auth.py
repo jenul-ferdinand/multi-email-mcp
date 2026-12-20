@@ -90,6 +90,33 @@ def call(request):
         pool.put(http)
 
 
+def call_many(gmail, requests):
+    """Send several requests in one batch and return the answers by key.
+
+    requests maps a key to a function that builds that request. A request
+    that fails inside the batch is tried once more on its own, where the
+    retries of call() apply. One that still fails is left out of the result.
+    """
+    found = {}
+
+    def collect(request_id, response, exception):
+        if exception is None:
+            found[request_id] = response
+
+    if requests:
+        batch = gmail.new_batch_http_request(callback=collect)
+        for key, build_request in requests.items():
+            batch.add(build_request(), request_id=key)
+        call(batch)
+    for key, build_request in requests.items():
+        if key not in found:
+            try:
+                found[key] = call(build_request())
+            except ToolError:
+                pass
+    return found
+
+
 def sign_in():
     from google_auth_oauthlib.flow import InstalledAppFlow
 
