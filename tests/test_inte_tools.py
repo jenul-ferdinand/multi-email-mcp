@@ -121,7 +121,7 @@ def test_download_attachment_saves_once_and_refuses_to_overwrite(
 def test_server_is_named_after_the_account_and_has_every_tool():
     mcp = server.build()
     assert mcp.name == "gmail-test"
-    assert len(registry.TOOLS) == 10
+    assert len(registry.TOOLS) == 28
 
 
 @pytest.mark.anyio
