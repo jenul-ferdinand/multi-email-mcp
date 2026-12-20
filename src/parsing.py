@@ -6,6 +6,7 @@ from datetime import datetime
 from html.parser import HTMLParser
 
 from multi_email_mcp import auth
+from multi_email_mcp.models import Attachment, Message
 
 
 class _Text(HTMLParser):
@@ -50,7 +51,7 @@ class _Text(HTMLParser):
             self.out.append(data)
 
 
-def _html_to_text(html):
+def html_to_text(html):
     p = _Text()
     p.feed(html)
     text = "".join(p.out).replace("\xa0", " ")
@@ -105,7 +106,7 @@ def body(gmail, msg):
             )
     if plain:
         return "\n".join(plain).strip()
-    return _html_to_text("\n".join(html)) if html else ""
+    return html_to_text("\n".join(html)) if html else ""
 
 
 def attachments(msg):
@@ -114,3 +115,30 @@ def attachments(msg):
         if part.get("filename") and part.get("body", {}).get("attachmentId"):
             found.append(part)
     return found
+
+
+def message(gmail, m, max_chars):
+    """Turn one message resource (format=full) into a Message."""
+    h = headers(m)
+    text = body(gmail, m)
+    return Message(
+        id=m["id"],
+        thread_id=m.get("threadId", ""),
+        sender=h.get("from", ""),
+        to=h.get("to", ""),
+        cc=h.get("cc", ""),
+        date=date(m),
+        subject=h.get("subject", ""),
+        label_ids=m.get("labelIds", []),
+        body=text[:max_chars],
+        truncated=len(text) > max_chars,
+        attachments=[
+            Attachment(
+                index=i,
+                filename=p["filename"],
+                mime_type=p.get("mimeType", ""),
+                size=p["body"].get("size", 0),
+            )
+            for i, p in enumerate(attachments(m))
+        ],
+    )
