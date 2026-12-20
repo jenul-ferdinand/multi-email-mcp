@@ -40,5 +40,8 @@ ban-relative-imports = "all"
 [tool.ruff.lint.isort]
 known-first-party = ["multi_email_mcp"]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.uv]
 config-settings = { editable_mode = "strict" }
