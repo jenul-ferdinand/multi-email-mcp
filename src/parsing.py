@@ -1,6 +1,8 @@
 """Turn Gmail API message payloads into headers, text and attachment parts."""
 
 import base64
+import email
+import email.policy
 import re
 from datetime import datetime
 from html.parser import HTMLParser
@@ -85,28 +87,38 @@ def _parts(payload):
         yield from _parts(part)
 
 
-def body(gmail, msg):
+def _texts(gmail, msg):
+    """The text/plain and text/html parts of a message, each joined."""
     plain, html = [], []
     for part in _parts(msg.get("payload", {})):
         mime = part.get("mimeType", "")
         if part.get("filename") or mime not in ("text/plain", "text/html"):
             continue
-        body = part.get("body", {})
-        data = body.get("data")
-        if not data and body.get("attachmentId"):
+        content = part.get("body", {})
+        data = content.get("data")
+        if not data and content.get("attachmentId"):
             data = auth.call(
                 gmail.users()
                 .messages()
                 .attachments()
-                .get(userId="me", messageId=msg["id"], id=body["attachmentId"])
+                .get(
+                    userId="me", messageId=msg["id"], id=content["attachmentId"]
+                )
             ).get("data")
         if data:
             (plain if mime == "text/plain" else html).append(
                 b64(data).decode("utf-8", "replace")
             )
-    if plain:
-        return "\n".join(plain).strip()
-    return html_to_text("\n".join(html)) if html else ""
+    return "\n".join(plain).strip(), "\n".join(html)
+
+
+def body(gmail, msg):
+    plain, html = _texts(gmail, msg)
+    return plain or (html_to_text(html) if html else "")
+
+
+def html(gmail, msg):
+    return _texts(gmail, msg)[1]
 
 
 def attachments(msg):
@@ -117,13 +129,43 @@ def attachments(msg):
     return found
 
 
-def message(gmail, m, max_chars):
-    """Turn one message resource (format=full) into a Message."""
+FORMATS = {"text": "full", "html": "full", "metadata": "metadata", "raw": "raw"}
+
+
+def message(gmail, m, max_chars, format="text"):
+    """Turn one message resource into a Message.
+
+    format is text, html, metadata or raw. raw expects a resource fetched
+    with format=raw, and reads the headers out of the source.
+    """
+    if format == "raw":
+        source = b64(m.get("raw", ""))
+        parsed = email.message_from_bytes(source, policy=email.policy.default)
+        h = {name.lower(): str(value) for name, value in parsed.items()}
+        text = source.decode("utf-8", "replace")
+        return Message(
+            id=m["id"],
+            thread_id=m.get("threadId", ""),
+            view_url=auth.view_url(m.get("threadId", "")),
+            sender=h.get("from", ""),
+            to=h.get("to", ""),
+            cc=h.get("cc", ""),
+            date=date(m),
+            subject=h.get("subject", ""),
+            label_ids=m.get("labelIds", []),
+            body="",
+            truncated=len(text) > max_chars,
+            attachments=[],
+            raw=text[:max_chars],
+        )
     h = headers(m)
-    text = body(gmail, m)
+    plain, source = ("", "") if format == "metadata" else _texts(gmail, m)
+    text = plain or (html_to_text(source) if source else "")
+    shown = source if format == "html" else ""
     return Message(
         id=m["id"],
         thread_id=m.get("threadId", ""),
+        view_url=auth.view_url(m.get("threadId", "")),
         sender=h.get("from", ""),
         to=h.get("to", ""),
         cc=h.get("cc", ""),
@@ -131,7 +173,7 @@ def message(gmail, m, max_chars):
         subject=h.get("subject", ""),
         label_ids=m.get("labelIds", []),
         body=text[:max_chars],
-        truncated=len(text) > max_chars,
+        truncated=len(text) > max_chars or len(shown) > max_chars,
         attachments=[
             Attachment(
                 index=i,
@@ -141,4 +183,5 @@ def message(gmail, m, max_chars):
             )
             for i, p in enumerate(attachments(m))
         ],
+        html_body=shown[:max_chars],
     )
