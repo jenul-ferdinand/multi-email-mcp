@@ -10,7 +10,7 @@ from multi_email_mcp.models import (
     Label,
     ThreadLabels,
 )
-from multi_email_mcp.registry import tool
+from multi_email_mcp.registry import changes, permanent, reads
 
 COLORS = {
     "black": ("#000000", "#ffffff"),
@@ -69,7 +69,7 @@ def _settings(color, in_label_list, in_message_list):
     return body
 
 
-@tool
+@reads
 def list_labels() -> list[Label]:
     """List every label with its id, name, type and colour.
 
@@ -81,7 +81,7 @@ def list_labels() -> list[Label]:
     return sorted((_label(x) for x in labels), key=lambda x: x.name)
 
 
-@tool
+@changes
 def modify_thread_labels(
     thread_id: str,
     add_label_ids: list[str] | None = None,
@@ -117,7 +117,7 @@ def modify_thread_labels(
     )
 
 
-@tool
+@changes
 def create_label(
     name: str,
     color: Color | None = None,
@@ -157,7 +157,7 @@ def create_label(
     return _label(made)
 
 
-@tool
+@changes
 def update_label(
     label_id: str,
     name: str = "",
@@ -183,7 +183,7 @@ def update_label(
     return _label(changed)
 
 
-@tool
+@permanent
 def delete_label(label_id: str) -> Deleted:
     """Delete a label for good.
 

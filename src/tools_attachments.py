@@ -10,10 +10,10 @@ from multi_email_mcp import auth, config, parsing
 from multi_email_mcp.models import (
     SavedAttachment,
 )
-from multi_email_mcp.registry import tool
+from multi_email_mcp.registry import reads
 
 
-@tool
+@reads
 def download_attachment(
     message_id: str,
     filename: str = "",

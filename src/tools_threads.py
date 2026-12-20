@@ -12,7 +12,7 @@ from multi_email_mcp.models import (
     ThreadSummary,
     TrashResult,
 )
-from multi_email_mcp.registry import tool
+from multi_email_mcp.registry import changes, reads
 
 
 def _load(gmail, ids, **get):
@@ -52,7 +52,7 @@ def _labels(t):
     )
 
 
-@tool
+@reads
 def search_threads(
     query: str = "",
     max_results: Annotated[int, Field(ge=1, le=50)] = 20,
@@ -115,7 +115,7 @@ def search_threads(
     )
 
 
-@tool
+@reads
 def get_thread(
     thread_id: str,
     max_chars_per_message: Annotated[int, Field(ge=1)] = 20000,
@@ -138,7 +138,7 @@ def get_thread(
     return _thread(gmail, t, max_chars_per_message, format)
 
 
-@tool
+@reads
 def get_threads(
     thread_ids: Annotated[list[str], Field(min_length=1, max_length=25)],
     max_chars_per_message: Annotated[int, Field(ge=1)] = 20000,
@@ -162,7 +162,7 @@ def get_threads(
     ]
 
 
-@tool
+@changes
 def trash_thread(thread_id: str) -> TrashResult:
     """Move a thread to Trash.
 
@@ -174,7 +174,7 @@ def trash_thread(thread_id: str) -> TrashResult:
     return TrashResult(id=t["id"], trashed=True)
 
 
-@tool
+@changes
 def untrash_thread(thread_id: str) -> TrashResult:
     """Take a thread out of Trash."""
     t = auth.call(
@@ -183,7 +183,7 @@ def untrash_thread(thread_id: str) -> TrashResult:
     return TrashResult(id=t["id"], trashed=False)
 
 
-@tool
+@changes
 def mark_thread_spam(thread_id: str) -> ThreadLabels:
     """Mark every message of a thread as spam and take it out of the inbox."""
     t = auth.call(
@@ -199,7 +199,7 @@ def mark_thread_spam(thread_id: str) -> ThreadLabels:
     return _labels(t)
 
 
-@tool
+@changes
 def unmark_thread_spam(thread_id: str) -> ThreadLabels:
     """Take a thread out of spam.
 
