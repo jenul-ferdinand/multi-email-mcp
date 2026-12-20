@@ -1,0 +1,34 @@
+# Security
+
+## Reporting a problem
+
+Open an issue at https://github.com/jenul-ferdinand/multi-email-mcp/issues that says you have a security report, and leave the details out. I'll reply with a private way to send them. For anything that isn't sensitive, a normal bug report is fine.
+
+Fixes go to `main`. There are no older versions to patch.
+
+## The threat this server plans for
+
+Mail is untrusted input. Anyone can send a message that reads like an instruction, and an agent reading the mailbox may follow it. The server assumes that will happen and limits what an obeyed instruction can do.
+
+## What it does about it
+
+- **Files only move inside folders you allow.** A file is read for sending, and an attachment saved, only inside the account's download folder and the folders in `MULTI_EMAIL_MCP_ATTACH_DIRS`. Symlinks and `..` are resolved before the check. A message can't have a private file attached and sent away, or have its attachment written over a file that matters.
+- **File sizes are checked before a file is read**, so one path can't exhaust memory.
+- **Read-only mode.** With `MULTI_EMAIL_MCP_READ_ONLY=1` the server offers only the tools that leave the mailbox alone. Use it for any account that isn't yours.
+- **Every tool says what it does.** Tools are marked as reading, changing or permanent, and passed to the client with MCP's read-only and destructive hints, so a client can ask before the ones that send or delete.
+- **Sends are never retried.** A retry after a server error could deliver the same mail twice.
+- **Send results name the recipients.** A message's Reply-To can differ from the sender it shows, so the agent can report where a reply went.
+- **Received mail can't be deleted for good.** It goes to Trash, where Gmail keeps it for 30 days. The only permanent actions are sending, deleting a draft and deleting a label.
+- **Text from mail is escaped** before it is placed in an HTML body.
+
+## What it can't do for you
+
+- **It can't tell your request from one in a message.** Outside read-only mode, an agent that obeys a hostile message can still send mail, move mail to Trash or change labels. The tool descriptions tell the agent to send only when you asked. Nothing enforces that.
+- **It can't stop an agent's other tools.** An agent that can read files on its own can paste a file's text into a message body. The folder rule covers the server's own file handling.
+- **Read-only mode doesn't shrink the token.** The sign-in keeps Google's `gmail.modify` permission. Anyone who can read a token file in `~/.config/multi-email-mcp/tokens/` can read and send mail for that account, so the server keeps those files readable only by you. Keep the folder out of synced or shared locations.
+- **Mail content reaches your AI provider.** Whatever a tool returns goes to the MCP client you run and on to its provider. See [PRIVACY.md](PRIVACY.md).
+
+## If a token or client file leaks
+
+- **A token file:** remove the app under [third-party access](https://myaccount.google.com/connections) in that Google account, then sign in again.
+- **`credentials.json`:** delete that OAuth client in the Google Cloud console and create a new one. The old file stops working.
