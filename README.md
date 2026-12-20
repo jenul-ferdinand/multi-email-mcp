@@ -81,7 +81,7 @@ Drafts and outgoing mail take an `html_body`, `attachments`, `inline_images` and
 Set `MULTI_EMAIL_MCP_READ_ONLY=1` when you register a server and it offers only the tools that leave the mailbox alone. Use it for an account that isn't yours.
 
 ```sh
-claude mcp add -s user -e MULTI_EMAIL_MCP_READ_ONLY=1 gmail-dad -- uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp dad
+claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_READ_ONLY=1 -- uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp dad
 ```
 
 | Group | Tools | In read-only mode |
@@ -99,7 +99,7 @@ Read-only mode limits what an agent is offered. The sign-in still holds Google's
 Mail is untrusted input. A message can ask an agent to attach a private file and send it away, or to save its attachment over a file that matters. So the server only reads files to send, and only saves attachments, inside folders you allow. The account's download folder, `~/.cache/multi-email-mcp/<name>/attachments`, is always allowed. To add others, set `MULTI_EMAIL_MCP_ATTACH_DIRS` when you register the server, with folders separated by `:`.
 
 ```sh
-claude mcp add -s user -e MULTI_EMAIL_MCP_ATTACH_DIRS=~/Documents/outbox gmail-dad -- uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp dad
+claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_ATTACH_DIRS=~/Documents/outbox -- uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp dad
 ```
 
 A path that resolves outside those folders, a symlink included, is refused. Files in one message can total 25 MB.
