@@ -15,11 +15,3 @@ labels: enhancement
 <!-- Who needs it and what they can't do today. -->
 
 -
-
-## Tasks
-
-- [ ]
-
-## Out of scope
-
--
