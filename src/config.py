@@ -15,16 +15,18 @@ HOME = os.path.expanduser("~/.config/multi-email-mcp")
 CLIENT = os.path.join(HOME, "credentials.json")
 SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 
-ACCOUNT = TOKEN = ATTACHMENTS = REAUTH = None
+ACCOUNT = TOKEN = ATTACHMENTS = ATTACH_DIRS = REAUTH = None
 
 
 def use(account: str) -> None:
     """Point this process at one account.
 
     The name becomes part of file paths, so anything but lowercase letters,
-    digits and dashes raises ValueError.
+    digits and dashes raises ValueError. Files are only read for sending, and
+    attachments only saved, inside ATTACH_DIRS: the account's download folder
+    plus the folders in MULTI_EMAIL_MCP_ATTACH_DIRS.
     """
-    global ACCOUNT, TOKEN, ATTACHMENTS, REAUTH
+    global ACCOUNT, TOKEN, ATTACHMENTS, ATTACH_DIRS, REAUTH
     if not re.fullmatch(r"[a-z0-9-]+", account):
         raise ValueError(f"bad account name: {account!r}")
     ACCOUNT = account
@@ -32,7 +34,28 @@ def use(account: str) -> None:
     ATTACHMENTS = os.path.expanduser(
         f"~/.cache/multi-email-mcp/{account}/attachments"
     )
+    extra = os.environ.get("MULTI_EMAIL_MCP_ATTACH_DIRS", "")
+    ATTACH_DIRS = [ATTACHMENTS] + [
+        os.path.expanduser(folder)
+        for folder in extra.split(os.pathsep)
+        if folder
+    ]
     REAUTH = (
         f"Sign-in expired or missing. Run: multi-email-mcp {account} auth "
         "(with the same uv command that starts this server)"
     )
+
+
+def allowed(path):
+    """Resolve path, and return it only if it lies inside ATTACH_DIRS.
+
+    Mail content is untrusted and can ask an agent to send a private file or
+    to save an attachment over one, so every file path the tools take goes
+    through here. Symlinks and .. are resolved before the check.
+    """
+    real = os.path.realpath(os.path.expanduser(path))
+    for folder in ATTACH_DIRS or ():
+        root = os.path.realpath(folder)
+        if real == root or real.startswith(root + os.sep):
+            return real
+    return None
