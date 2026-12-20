@@ -61,6 +61,7 @@ Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pyt
 | `get_profile` | Signed-in address and mailbox totals |
 | `search_threads` | Gmail query search, newest first, with paging |
 | `get_thread` | Headers, text body and attachment list for each message |
+| `get_threads` | The same for up to 25 threads in one request |
 | `download_attachment` | Saves one attachment to disk and returns the path |
 | `list_labels` | Label ids and names |
 | `modify_thread_labels` | Add or remove labels (archive, mark read, star) |
