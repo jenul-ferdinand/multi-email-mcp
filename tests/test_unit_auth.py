@@ -85,3 +85,54 @@ def test_new_sign_in_drops_connections_from_the_old_one(monkeypatch):
     monkeypatch.setattr(auth.Credentials, "from_authorized_user_file", loader)
     auth.call(Request())
     assert auth._pool is not old_pool and auth._pool.qsize() == 1
+
+
+def test_sends_can_turn_retries_off():
+    request = Request()
+    auth.call(request, retries=0)
+    assert request.num_retries == 0
+
+
+def test_address_is_asked_for_once_and_used_in_gmail_links(monkeypatch):
+    calls = []
+
+    def call(request):
+        calls.append(request)
+        return {"emailAddress": "me@x.test"}
+
+    monkeypatch.setattr(auth, "client", MagicMock)
+    monkeypatch.setattr(auth, "call", call)
+    link = "https://mail.google.com/mail/?authuser=me@x.test#all/t1"
+    assert auth.view_url("t1") == link
+    assert auth.address() == "me@x.test" and len(calls) == 1
+    assert auth.view_url("") == ""
+
+
+def test_signature_is_the_primary_address_one(monkeypatch):
+    listing = {
+        "sendAs": [
+            {"sendAsEmail": "alias@x.test", "signature": "<i>alias</i>"},
+            {"isPrimary": True, "signature": "<b>Ann</b>"},
+        ]
+    }
+    monkeypatch.setattr(auth, "client", MagicMock)
+    monkeypatch.setattr(auth, "call", lambda request: listing)
+    assert auth.signature() == "<b>Ann</b>"
+    listing["sendAs"].pop()
+    assert auth.signature() == ""
+
+
+def test_gmail_link_is_empty_when_the_address_cannot_be_fetched(monkeypatch):
+    def fail(request):
+        raise ToolError("Gmail API error 429")
+
+    monkeypatch.setattr(auth, "client", MagicMock)
+    monkeypatch.setattr(auth, "call", fail)
+    assert auth.view_url("t1") == ""
+
+
+def test_network_failure_reaches_the_agent_with_a_reason():
+    request = Request(error=TimeoutError("timed out"))
+    with pytest.raises(ToolError, match="Network error talking to Gmail"):
+        auth.call(request)
+    assert auth._pool.qsize() == 1

@@ -16,6 +16,7 @@ class Profile(BaseModel):
 
 class ThreadSummary(BaseModel):
     id: str
+    view_url: str = Field(default="", description="Opens it in Gmail")
     subject: str = ""
     sender: str = Field(
         default="", description="From header of the latest message"
@@ -50,6 +51,7 @@ class Attachment(BaseModel):
 class Message(BaseModel):
     id: str
     thread_id: str = ""
+    view_url: str = Field(default="", description="Opens it in Gmail")
     sender: str
     to: str
     cc: str
@@ -62,10 +64,17 @@ class Message(BaseModel):
         description="True when body was cut at max_chars_per_message",
     )
     attachments: list[Attachment]
+    html_body: str = Field(
+        default="", description="HTML source, filled when format is html"
+    )
+    raw: str = Field(
+        default="", description="RFC 822 source, filled when format is raw"
+    )
 
 
 class Thread(BaseModel):
     id: str
+    view_url: str = Field(default="", description="Opens it in Gmail")
     messages: list[Message]
     error: str | None = Field(
         default=None, description="Set when this thread could not be loaded"
@@ -82,6 +91,7 @@ class Label(BaseModel):
     id: str
     name: str
     type: str = Field(description="system or user")
+    color: str = Field(default="", description="Background colour, as hex")
 
 
 class ThreadLabels(BaseModel):
@@ -98,6 +108,7 @@ class DraftRef(BaseModel):
     draft_id: str
     message_id: str
     thread_id: str
+    view_url: str = Field(default="", description="Opens it in Gmail")
 
 
 class MessageLabels(BaseModel):
@@ -117,6 +128,7 @@ class Draft(BaseModel):
 
 class DraftSummary(BaseModel):
     draft_id: str
+    view_url: str = Field(default="", description="Opens it in Gmail")
     message_id: str = ""
     thread_id: str = ""
     to: str = ""
@@ -138,3 +150,6 @@ class DraftList(BaseModel):
 class SentMessage(BaseModel):
     message_id: str
     thread_id: str
+    to: str = Field(default="", description="Who it went to, if known")
+    cc: str = ""
+    view_url: str = Field(default="", description="Opens it in Gmail")

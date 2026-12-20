@@ -27,3 +27,32 @@ def test_main_exits_with_usage_on_bad_arguments(monkeypatch, argv):
     with pytest.raises(SystemExit) as stop:
         server.main()
     assert stop.value.code == config.USAGE
+
+
+def test_files_may_be_sent_from_the_download_folder_by_default(monkeypatch):
+    monkeypatch.delenv("MULTI_EMAIL_MCP_ATTACH_DIRS", raising=False)
+    config.use("dad-gmail")
+    assert config.ATTACH_DIRS == [config.ATTACHMENTS]
+
+
+def test_attach_folders_from_the_environment_add_to_the_default(monkeypatch):
+    monkeypatch.setenv(
+        "MULTI_EMAIL_MCP_ATTACH_DIRS", "/srv/out:~/Documents/tax"
+    )
+    config.use("dad-gmail")
+    download, out, tax = config.ATTACH_DIRS
+    assert download == config.ATTACHMENTS and out == "/srv/out"
+    assert tax.endswith("/Documents/tax") and "~" not in tax
+
+
+def test_allowed_resolves_links_and_dots_before_checking(outbox, tmp_path):
+    secret = tmp_path / "secret"
+    secret.write_text("x")
+    (outbox / "link").symlink_to(secret)
+    inside = outbox / "rates.pdf"
+    assert config.allowed(str(inside)) == str(inside)
+    assert config.allowed(str(outbox)) == str(outbox)
+    assert config.allowed(str(outbox / "new" / "file.pdf")) is not None
+    for path in (secret, outbox / "link", outbox / ".." / "secret"):
+        assert config.allowed(str(path)) is None
+    assert config.allowed(str(outbox) + "-other/file") is None

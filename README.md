@@ -63,13 +63,27 @@ Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pyt
 | `get_thread`, `get_threads` | Headers, text body and attachment list for each message, for one thread or up to 25 in one request |
 | `get_message` | The same for one message |
 | `download_attachment` | Saves one attachment to disk and returns the path |
-| `list_labels`, `create_label`, `update_label`, `delete_label` | List, create, rename and delete labels |
+| `list_labels`, `create_label`, `update_label`, `delete_label` | List, create, rename, recolour and delete labels; nested labels get their missing parents |
 | `modify_thread_labels`, `modify_message_labels` | Add or remove labels (archive, mark read, star) on a thread or on one message |
 | `trash_thread`, `untrash_thread`, `trash_message`, `untrash_message` | Move to Trash and back |
 | `mark_thread_spam`, `unmark_thread_spam`, `mark_message_spam`, `unmark_message_spam` | Move to spam and back |
 | `create_draft`, `get_draft`, `list_drafts`, `update_draft`, `delete_draft` | Write, read, list, change and delete drafts |
 | `send_message`, `reply`, `forward` | Send a new message or a draft, reply in a thread, forward with attachments |
 
+The read tools take a `format`: `text` (the default), `html`, `metadata`, and `raw` for one message or draft. Results that name a thread carry a `view_url` that opens it in Gmail.
+
+Drafts and outgoing mail take an `html_body`, `attachments`, `inline_images` and `include_signature`.
+
 `send_message`, `reply` and `forward` send straight away and can't be undone. The server can't delete received mail for good, only move it to Trash. Deleting a draft or a label is permanent.
+
+## Files in and out
+
+Mail is untrusted input. A message can ask an agent to attach a private file and send it away, or to save its attachment over a file that matters. So the server only reads files to send, and only saves attachments, inside folders you allow. The account's download folder, `~/.cache/multi-email-mcp/<name>/attachments`, is always allowed. To add others, set `MULTI_EMAIL_MCP_ATTACH_DIRS` when you register the server, with folders separated by `:`.
+
+```sh
+claude mcp add -s user -e MULTI_EMAIL_MCP_ATTACH_DIRS=~/Documents/outbox gmail-dad -- uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp dad
+```
+
+A path that resolves outside those folders, a symlink included, is refused. Files in one message can total 25 MB.
 
 Python 3.11+. Unofficial and not affiliated with Google. MIT licensed.

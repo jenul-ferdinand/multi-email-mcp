@@ -9,6 +9,7 @@ import queue
 import sys
 import threading
 
+import httplib2
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -25,6 +26,7 @@ RETRIES = 4
 _lock = threading.Lock()
 _creds = None
 _service = None
+_address = None
 _pool = queue.LifoQueue()
 
 
@@ -37,14 +39,14 @@ def save(creds):
 
 def _credentials():
     """Load or refresh the stored sign-in. The caller holds _lock."""
-    global _creds, _service, _pool
+    global _creds, _service, _address, _pool
     if _creds is None:
         if not os.path.isfile(config.TOKEN):
             raise ToolError(config.REAUTH)
         _creds = Credentials.from_authorized_user_file(
             config.TOKEN, config.SCOPES
         )
-        _service, _pool = None, queue.LifoQueue()
+        _service, _address, _pool = None, None, queue.LifoQueue()
     if not _creds.valid:
         try:
             _creds.refresh(Request())
@@ -70,8 +72,11 @@ def client():
         return _service
 
 
-def call(request):
-    """Send one request, or one batch, on a pooled connection."""
+def call(request, retries=RETRIES):
+    """Send one request, or one batch, on a pooled connection.
+
+    Pass retries=0 for a request that must not run twice, such as a send.
+    """
     with _lock:
         creds, pool = _credentials(), _pool
     try:
@@ -79,15 +84,50 @@ def call(request):
     except queue.Empty:
         http = AuthorizedHttp(creds, http=build_http())
     batch = isinstance(request, BatchHttpRequest)
-    retries = {} if batch else {"num_retries": RETRIES}
+    options = {} if batch else {"num_retries": retries}
     try:
-        return request.execute(http=http, **retries)
+        return request.execute(http=http, **options)
     except HttpError as e:
         raise ToolError(f"Gmail API error {e.status_code}: {e.reason}") from e
     except RefreshError as e:
         raise ToolError(f"{config.REAUTH} ({e})") from e
+    except (OSError, httplib2.HttpLib2Error) as e:
+        raise ToolError(f"Network error talking to Gmail: {e}") from e
     finally:
         pool.put(http)
+
+
+def address():
+    """The signed-in email address, asked for once per sign-in."""
+    global _address
+    if _address is None:
+        profile = call(client().users().getProfile(userId="me"))
+        _address = profile["emailAddress"]
+    return _address
+
+
+def view_url(thread_id):
+    """A link that opens a thread in Gmail, in this account, or "".
+
+    It never raises: a tool that has already sent or changed something must
+    not report failure because the link could not be built.
+    """
+    if not thread_id:
+        return ""
+    try:
+        account = address()
+    except ToolError:
+        return ""
+    return f"https://mail.google.com/mail/?authuser={account}#all/{thread_id}"
+
+
+def signature():
+    """The HTML signature of the account's primary address, or ""."""
+    listing = call(client().users().settings().sendAs().list(userId="me"))
+    for sender in listing.get("sendAs", []):
+        if sender.get("isPrimary"):
+            return sender.get("signature", "")
+    return ""
 
 
 def call_many(gmail, requests):
