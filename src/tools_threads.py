@@ -2,15 +2,13 @@
 
 from typing import Annotated
 
-from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
 from multi_email_mcp import auth, parsing
 from multi_email_mcp.models import (
-    Attachment,
-    Message,
     SearchResult,
     Thread,
+    ThreadLabels,
     ThreadSummary,
     TrashResult,
 )
@@ -18,64 +16,39 @@ from multi_email_mcp.registry import tool
 
 
 def _load(gmail, ids, **get):
-    """Fetch several threads in one batch request, keyed by id.
-
-    A thread that fails inside the batch is tried once more on its own, where
-    the rate-limit retries of auth.call apply. One that still fails is left
-    out of the result.
-    """
-    found = {}
-
-    def collect(request_id, response, exception):
-        if exception is None:
-            found[request_id] = response
-
-    def request(tid):
-        return gmail.users().threads().get(userId="me", id=tid, **get)
-
-    if ids:
-        batch = gmail.new_batch_http_request(callback=collect)
-        for tid in ids:
-            batch.add(request(tid), request_id=tid)
-        auth.call(batch)
-    for tid in ids:
-        if tid not in found:
-            try:
-                found[tid] = auth.call(request(tid))
-            except ToolError:
-                pass
-    return found
+    """Fetch several threads in one batch request, keyed by id."""
+    threads = gmail.users().threads()
+    return auth.call_many(
+        gmail,
+        {
+            tid: lambda tid=tid: threads.get(userId="me", id=tid, **get)
+            for tid in ids
+        },
+    )
 
 
 def _thread(gmail, t, max_chars_per_message):
     """Turn one threads.get response (format=full) into a Thread."""
-    messages = []
-    for m in t.get("messages", []):
-        h = parsing.headers(m)
-        body = parsing.body(gmail, m)
-        messages.append(
-            Message(
-                id=m["id"],
-                sender=h.get("from", ""),
-                to=h.get("to", ""),
-                cc=h.get("cc", ""),
-                date=parsing.date(m),
-                subject=h.get("subject", ""),
-                label_ids=m.get("labelIds", []),
-                body=body[:max_chars_per_message],
-                truncated=len(body) > max_chars_per_message,
-                attachments=[
-                    Attachment(
-                        index=i,
-                        filename=p["filename"],
-                        mime_type=p.get("mimeType", ""),
-                        size=p["body"].get("size", 0),
-                    )
-                    for i, p in enumerate(parsing.attachments(m))
-                ],
-            )
-        )
-    return Thread(id=t["id"], messages=messages)
+    return Thread(
+        id=t["id"],
+        messages=[
+            parsing.message(gmail, m, max_chars_per_message)
+            for m in t.get("messages", [])
+        ],
+    )
+
+
+def _labels(t):
+    return ThreadLabels(
+        id=t["id"],
+        label_ids=sorted(
+            {
+                label
+                for m in t.get("messages", [])
+                for label in m.get("labelIds", [])
+            }
+        ),
+    )
 
 
 @tool
@@ -201,3 +174,34 @@ def untrash_thread(thread_id: str) -> TrashResult:
         auth.client().users().threads().untrash(userId="me", id=thread_id)
     )
     return TrashResult(id=t["id"], trashed=False)
+
+
+@tool
+def mark_thread_spam(thread_id: str) -> ThreadLabels:
+    """Mark every message of a thread as spam and take it out of the inbox."""
+    t = auth.call(
+        auth.client()
+        .users()
+        .threads()
+        .modify(
+            userId="me",
+            id=thread_id,
+            body={"addLabelIds": ["SPAM"], "removeLabelIds": ["INBOX"]},
+        )
+    )
+    return _labels(t)
+
+
+@tool
+def unmark_thread_spam(thread_id: str) -> ThreadLabels:
+    """Take a thread out of spam.
+
+    It does not go back to the inbox: add the INBOX label for that.
+    """
+    t = auth.call(
+        auth.client()
+        .users()
+        .threads()
+        .modify(userId="me", id=thread_id, body={"removeLabelIds": ["SPAM"]})
+    )
+    return _labels(t)
