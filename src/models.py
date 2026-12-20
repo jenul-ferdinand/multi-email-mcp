@@ -66,6 +66,9 @@ class Message(BaseModel):
 class Thread(BaseModel):
     id: str
     messages: list[Message]
+    error: str | None = Field(
+        default=None, description="Set when this thread could not be loaded"
+    )
 
 
 class SavedAttachment(BaseModel):

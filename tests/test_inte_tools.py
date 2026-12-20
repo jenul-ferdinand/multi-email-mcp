@@ -47,13 +47,42 @@ MESSAGE = {
 }
 
 
+class Batch:
+    """Stands in for a Gmail batch request: it only remembers its ids."""
+
+    def __init__(self, callback):
+        self.callback, self.ids = callback, []
+
+    def add(self, request, request_id):
+        self.ids.append(request_id)
+
+
 @pytest.fixture
 def gmail(monkeypatch):
-    """Replace the Gmail client; auth.call returns whatever was queued."""
-    client, queue = MagicMock(), []
+    """Replace the Gmail client.
+
+    auth.call returns whatever was queued, raising it if it is an exception.
+    A batch answers each thread id from gmail.batch and fails the ids that
+    are missing from it.
+    """
+    client = MagicMock()
+    client.queue, client.batch = [], {}
+    client.new_batch_http_request.side_effect = Batch
+
+    def call(request):
+        if isinstance(request, Batch):
+            for tid in request.ids:
+                hit = client.batch.get(tid)
+                error = None if hit else Exception("failed in batch")
+                request.callback(tid, hit, error)
+            return None
+        answer = client.queue.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
     monkeypatch.setattr(auth, "client", lambda: client)
-    monkeypatch.setattr(auth, "call", lambda request: queue.pop(0))
-    client.queue = queue
+    monkeypatch.setattr(auth, "call", call)
     return client
 
 
@@ -71,19 +100,30 @@ def test_search_threads_summarises_and_marks_failures(gmail):
     gmail.queue.append(
         {"threads": [{"id": "t1"}, {"id": "t2"}], "nextPageToken": "next"}
     )
-
-    def batch(callback):
-        callback("t1", {"messages": [MESSAGE]}, None)
-        callback("t2", None, Exception("boom"))
-        return MagicMock()
-
-    gmail.new_batch_http_request.side_effect = batch
+    gmail.batch["t1"] = {"messages": [MESSAGE]}
+    gmail.queue.append(ToolError("Gmail API error 404"))
     result = tools_threads.search_threads("rates")
     ok, failed = result.threads
     assert ok.subject == "Rates notice" and ok.message_count == 1
     assert ok.label_ids == ["INBOX", "UNREAD"]
     assert failed.error == "could not load"
     assert result.next_page_token == "next"
+    assert gmail.queue == []
+
+
+def test_get_threads_batches_retries_and_keeps_order(gmail):
+    gmail.batch["t1"] = {"id": "t1", "messages": [MESSAGE]}
+    gmail.queue += [
+        {"id": "t2", "messages": [MESSAGE, MESSAGE]},
+        ToolError("Gmail API error 404"),
+    ]
+    threads = tools_threads.get_threads(["t1", "t2", "t1", "t3"])
+    assert [t.id for t in threads] == ["t1", "t2", "t3"]
+    assert [len(t.messages) for t in threads] == [1, 2, 0]
+    assert threads[0].messages[0].body == "hello world"
+    assert threads[0].error is None
+    assert threads[2].error == "could not load"
+    assert gmail.new_batch_http_request.call_count == 1
 
 
 def test_list_labels_sorted_by_name(gmail):
@@ -122,7 +162,7 @@ def test_download_attachment_saves_once_and_refuses_to_overwrite(
 def test_server_is_named_after_the_account_and_has_every_tool():
     mcp = server.build()
     assert mcp.name == "gmail-test"
-    assert len(registry.TOOLS) == 9
+    assert len(registry.TOOLS) == 10
 
 
 @pytest.mark.anyio
