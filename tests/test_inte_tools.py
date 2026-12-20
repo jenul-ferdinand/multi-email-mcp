@@ -100,22 +100,37 @@ def test_list_labels_sorted_by_name(gmail):
     ]
 
 
-def test_download_attachment_saves_once_and_refuses_to_overwrite(
-    gmail, tmp_path
-):
-    gmail.queue += [MESSAGE, {"data": b64("%PDF")}]
-    saved = tools_attachments.download_attachment(
-        "m1", index=0, save_dir=str(tmp_path)
-    )
-    assert saved.path == str(tmp_path / "rates.pdf") and saved.size == 4
-    assert (tmp_path / "rates.pdf").read_bytes() == b"%PDF"
-
+def test_download_attachment_saves_once_and_refuses_to_overwrite(gmail, outbox):
+    folder = outbox / "saved"
     gmail.queue += [MESSAGE, {"data": b64("new")}]
+    saved = tools_attachments.download_attachment(
+        "m1", index=0, save_dir=str(folder)
+    )
+    assert saved.path == str(folder / "rates.pdf") and saved.size == 3
+    assert (folder / "rates.pdf").read_bytes() == b"new"
+
+    gmail.queue += [MESSAGE, {"data": b64("newer")}]
     with pytest.raises(ToolError, match="already exists"):
         tools_attachments.download_attachment(
-            "m1", index=0, save_dir=str(tmp_path)
+            "m1", index=0, save_dir=str(folder)
         )
-    assert (tmp_path / "rates.pdf").read_bytes() == b"%PDF"
+    assert (folder / "rates.pdf").read_bytes() == b"new"
+
+
+def test_download_attachment_refuses_to_save_outside_allowed_folders(
+    gmail, outbox, tmp_path
+):
+    ssh = tmp_path / "ssh"
+    ssh.mkdir()
+    (outbox / "escape").symlink_to(ssh)
+    for target in (ssh, outbox / "escape", outbox / ".." / "ssh"):
+        gmail.queue += [MESSAGE, {"data": b64("key")}]
+        with pytest.raises(ToolError, match="outside the folders"):
+            tools_attachments.download_attachment(
+                "m1", index=0, save_dir=str(target), overwrite=True
+            )
+        gmail.queue.clear()
+    assert list(ssh.iterdir()) == []
 
 
 def test_server_is_named_after_the_account_and_has_every_tool():

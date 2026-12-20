@@ -24,7 +24,8 @@ def download_attachment(
     """Save one attachment of a message to disk and return its path.
 
     Pick the attachment by filename or by the index get_thread listed.
-    save_dir defaults to ~/.cache/multi-email-mcp/<account>/attachments. An
+    save_dir defaults to ~/.cache/multi-email-mcp/<account>/attachments and
+    must be that folder or another one this server is allowed to use. An
     existing file is kept unless overwrite is true.
     """
     gmail = auth.client()
@@ -46,12 +47,15 @@ def download_attachment(
         .attachments()
         .get(userId="me", messageId=message_id, id=part["body"]["attachmentId"])
     )["data"]
-    folder = os.path.expanduser(save_dir) if save_dir else config.ATTACHMENTS
-    os.makedirs(folder, exist_ok=True)
-    path = os.path.join(
-        folder,
-        os.path.basename(part["filename"].replace("\\", "/")) or "attachment",
-    )
+    name = os.path.basename(part["filename"].replace("\\", "/")) or "attachment"
+    path = config.allowed(os.path.join(save_dir or config.ATTACHMENTS, name))
+    if path is None:
+        folders = ", ".join(config.ATTACH_DIRS)
+        raise ToolError(
+            f"{save_dir} is outside the folders this server may save to: "
+            f"{folders}"
+        )
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path) and not overwrite:
         raise ToolError(
             f"{path} already exists. Pass overwrite=true or another save_dir."
