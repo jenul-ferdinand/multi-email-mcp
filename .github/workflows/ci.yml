@@ -27,7 +27,5 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      # --no-editable installs the built package, as a user would get it,
-      # and does not depend on the local build/ link folder.
       - run: uv sync --locked --no-editable --python ${{ matrix.python }}
       - run: uv run --no-sync pytest
