@@ -16,6 +16,7 @@ CLIENT = os.path.join(HOME, "credentials.json")
 SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 
 ACCOUNT = TOKEN = ATTACHMENTS = ATTACH_DIRS = REAUTH = None
+READ_ONLY = False
 
 
 def use(account: str) -> None:
@@ -24,9 +25,11 @@ def use(account: str) -> None:
     The name becomes part of file paths, so anything but lowercase letters,
     digits and dashes raises ValueError. Files are only read for sending, and
     attachments only saved, inside ATTACH_DIRS: the account's download folder
-    plus the folders in MULTI_EMAIL_MCP_ATTACH_DIRS.
+    plus the folders in MULTI_EMAIL_MCP_ATTACH_DIRS. READ_ONLY comes from
+    MULTI_EMAIL_MCP_READ_ONLY and keeps every tool that changes the mailbox
+    from being offered.
     """
-    global ACCOUNT, TOKEN, ATTACHMENTS, ATTACH_DIRS, REAUTH
+    global ACCOUNT, TOKEN, ATTACHMENTS, ATTACH_DIRS, REAUTH, READ_ONLY
     if not re.fullmatch(r"[a-z0-9-]+", account):
         raise ValueError(f"bad account name: {account!r}")
     ACCOUNT = account
@@ -40,6 +43,8 @@ def use(account: str) -> None:
         for folder in extra.split(os.pathsep)
         if folder
     ]
+    switch = os.environ.get("MULTI_EMAIL_MCP_READ_ONLY", "")
+    READ_ONLY = switch.lower() in ("1", "true", "yes", "on")
     REAUTH = (
         f"Sign-in expired or missing. Run: multi-email-mcp {account} auth "
         "(with the same uv command that starts this server)"

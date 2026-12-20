@@ -12,7 +12,7 @@ from multi_email_mcp.models import (
     DraftRef,
     DraftSummary,
 )
-from multi_email_mcp.registry import tool
+from multi_email_mcp.registry import changes, permanent, reads
 
 
 def _ref(d):
@@ -29,7 +29,7 @@ def _body(thread_id):
     return {"message": {"threadId": thread_id}} if thread_id else {}
 
 
-@tool
+@changes
 def create_draft(
     to: str,
     subject: str,
@@ -88,7 +88,7 @@ def create_draft(
     return _ref(d)
 
 
-@tool
+@reads
 def get_draft(
     draft_id: str,
     max_chars_per_message: Annotated[int, Field(ge=1)] = 20000,
@@ -113,7 +113,7 @@ def get_draft(
     )
 
 
-@tool
+@reads
 def list_drafts(
     query: str = "",
     max_results: Annotated[int, Field(ge=1, le=50)] = 20,
@@ -170,7 +170,7 @@ def list_drafts(
     return DraftList(drafts=out, next_page_token=listing.get("nextPageToken"))
 
 
-@tool
+@changes
 def update_draft(
     draft_id: str,
     to: str = "",
@@ -223,7 +223,7 @@ def update_draft(
     return _ref(changed)
 
 
-@tool
+@permanent
 def delete_draft(draft_id: str) -> Deleted:
     """Delete a draft for good. It does not go to Trash."""
     auth.call(auth.client().users().drafts().delete(userId="me", id=draft_id))

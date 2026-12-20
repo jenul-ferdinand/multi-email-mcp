@@ -21,14 +21,21 @@ from multi_email_mcp import (  # noqa: F401
     tools_send,
     tools_threads,
 )
-from multi_email_mcp.registry import TOOLS
+from multi_email_mcp.registry import ANNOTATIONS, KINDS, TOOLS
 
 
 def build() -> MCPServer:
-    """Make the server for the account config.use() selected."""
+    """Make the server for the account config.use() selected.
+
+    In read-only mode only the tools that leave the mailbox alone are
+    registered. The sign-in itself still holds its full permission.
+    """
     mcp = MCPServer(f"gmail-{config.ACCOUNT}")
     for fn in TOOLS:
-        mcp.add_tool(fn)
+        kind = KINDS[fn]
+        if config.READ_ONLY and kind != "read":
+            continue
+        mcp.add_tool(fn, annotations=ANNOTATIONS[kind])
     return mcp
 
 

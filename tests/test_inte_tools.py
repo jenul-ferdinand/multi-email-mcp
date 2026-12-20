@@ -151,3 +151,14 @@ async def test_expired_sign_in_tells_the_agent_what_to_run(monkeypatch):
     with pytest.raises(ToolError, match="multi-email-mcp test auth") as error:
         await server.build().call_tool("get_profile", {})
     assert not isinstance(error.value, UnexpectedToolError)
+
+
+@pytest.mark.anyio
+async def test_read_only_build_registers_only_the_reading_tools(monkeypatch):
+    monkeypatch.setattr(config, "READ_ONLY", True)
+    tools = await server.build().list_tools()
+    assert len(tools) == 9
+    hints = [tool.annotations for tool in tools]
+    assert all(hint and hint.read_only_hint for hint in hints)
+    with pytest.raises(ToolError, match="Unknown tool"):
+        await server.build().call_tool("send_message", {"to": "a@x.test"})

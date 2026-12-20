@@ -4,10 +4,10 @@ from multi_email_mcp import auth
 from multi_email_mcp.models import (
     Profile,
 )
-from multi_email_mcp.registry import tool
+from multi_email_mcp.registry import reads
 
 
-@tool
+@reads
 def get_profile() -> Profile:
     """Return the signed-in address and mailbox totals.
 

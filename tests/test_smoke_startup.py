@@ -4,6 +4,7 @@ No sign-in is needed: the handshake and the tool list never touch Gmail.
 """
 
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -21,13 +22,15 @@ def rpc(id, method, params=None):
     return json.dumps(message) + "\n"
 
 
-def test_server_starts_and_lists_its_tools():
+def start_and_list_tools(**environment):
+    """Start the server, do the handshake, and return its two replies."""
     proc = subprocess.Popen(
         [COMMAND, "smoke"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         text=True,
+        env={**os.environ, **environment},
     )
     watchdog = threading.Timer(30, proc.kill)
     watchdog.start()
@@ -58,11 +61,25 @@ def test_server_starts_and_lists_its_tools():
         watchdog.cancel()
         proc.kill()
         proc.wait()
+    return replies[1]["result"], replies[2]["result"]["tools"]
 
-    assert replies[1]["result"]["serverInfo"]["name"] == "gmail-smoke"
-    tools = replies[2]["result"]["tools"]
+
+def test_server_starts_and_lists_its_tools():
+    hello, tools = start_and_list_tools(MULTI_EMAIL_MCP_READ_ONLY="")
+    assert hello["serverInfo"]["name"] == "gmail-smoke"
     assert {t["name"] for t in tools} == {fn.__name__ for fn in registry.TOOLS}
     assert all("outputSchema" in t for t in tools)
+    hints = {t["name"]: t["annotations"] for t in tools}
+    assert hints["search_threads"]["readOnlyHint"] is True
+    assert hints["send_message"]["destructiveHint"] is True
+
+
+def test_read_only_server_offers_nothing_that_changes_the_mailbox():
+    _, tools = start_and_list_tools(MULTI_EMAIL_MCP_READ_ONLY="1")
+    names = {t["name"] for t in tools}
+    assert "search_threads" in names and "get_threads" in names
+    assert not names & {"send_message", "trash_thread", "create_draft"}
+    assert all(t["annotations"]["readOnlyHint"] for t in tools)
 
 
 def test_command_without_an_account_prints_usage():

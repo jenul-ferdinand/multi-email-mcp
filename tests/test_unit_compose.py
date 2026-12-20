@@ -41,7 +41,9 @@ def test_forward_of_html_only_mail_quotes_it_as_text():
     original.set_content("<p>Pay <b>now</b></p>", subtype="html")
     msg = compose.forward(original, "bob@x.test")
     assert msg["Subject"] == "Fwd: Rates"
-    text = msg.get_body(("plain",)).get_content()
+    plain = msg.get_body(("plain",))
+    assert plain is not None
+    text = plain.get_content()
     assert "From: ann@x.test" in text and "Pay now" in text
     assert "<p>" not in text
 

@@ -8,7 +8,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from multi_email_mcp import auth, compose, parsing
 from multi_email_mcp.models import SentMessage
-from multi_email_mcp.registry import tool
+from multi_email_mcp.registry import permanent
 
 
 def _sent(m, msg=None):
@@ -39,7 +39,7 @@ def _signature(wanted):
     return auth.signature() if wanted else ""
 
 
-@tool
+@permanent
 def send_message(
     to: str = "",
     subject: str = "",
@@ -87,7 +87,7 @@ def send_message(
     return _send(gmail, msg)
 
 
-@tool
+@permanent
 def reply(
     message_id: str,
     body: str = "",
@@ -159,7 +159,7 @@ def reply(
     return _send(gmail, msg, m.get("threadId", ""))
 
 
-@tool
+@permanent
 def forward(
     message_id: str,
     to: str,

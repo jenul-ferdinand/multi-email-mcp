@@ -11,6 +11,8 @@ from multi_email_mcp import auth, config
 @pytest.fixture(autouse=True)
 def account(monkeypatch):
     """Every test runs as the account "test", with no cached sign-in."""
+    monkeypatch.delenv("MULTI_EMAIL_MCP_READ_ONLY", raising=False)
+    monkeypatch.delenv("MULTI_EMAIL_MCP_ATTACH_DIRS", raising=False)
     config.use("test")
     monkeypatch.setattr(auth, "_creds", None)
     monkeypatch.setattr(auth, "_service", None)

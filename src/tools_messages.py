@@ -6,7 +6,7 @@ from pydantic import Field
 
 from multi_email_mcp import auth, parsing
 from multi_email_mcp.models import Message, MessageLabels, TrashResult
-from multi_email_mcp.registry import tool
+from multi_email_mcp.registry import changes, reads
 
 
 def _modify(message_id, add=(), remove=()):
@@ -27,7 +27,7 @@ def _modify(message_id, add=(), remove=()):
     )
 
 
-@tool
+@reads
 def get_message(
     message_id: str,
     max_chars_per_message: Annotated[int, Field(ge=1)] = 20000,
@@ -49,7 +49,7 @@ def get_message(
     return parsing.message(gmail, m, max_chars_per_message, format)
 
 
-@tool
+@changes
 def modify_message_labels(
     message_id: str,
     add_label_ids: list[str] | None = None,
@@ -63,7 +63,7 @@ def modify_message_labels(
     return _modify(message_id, add_label_ids or [], remove_label_ids or [])
 
 
-@tool
+@changes
 def trash_message(message_id: str) -> TrashResult:
     """Move one message to Trash, leaving the rest of its thread.
 
@@ -75,7 +75,7 @@ def trash_message(message_id: str) -> TrashResult:
     return TrashResult(id=m["id"], trashed=True)
 
 
-@tool
+@changes
 def untrash_message(message_id: str) -> TrashResult:
     """Take one message out of Trash."""
     m = auth.call(
@@ -84,13 +84,13 @@ def untrash_message(message_id: str) -> TrashResult:
     return TrashResult(id=m["id"], trashed=False)
 
 
-@tool
+@changes
 def mark_message_spam(message_id: str) -> MessageLabels:
     """Mark one message as spam and take it out of the inbox."""
     return _modify(message_id, add=["SPAM"], remove=["INBOX"])
 
 
-@tool
+@changes
 def unmark_message_spam(message_id: str) -> MessageLabels:
     """Take one message out of spam.
 

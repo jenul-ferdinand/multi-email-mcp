@@ -76,6 +76,24 @@ Drafts and outgoing mail take an `html_body`, `attachments`, `inline_images` and
 
 `send_message`, `reply` and `forward` send straight away and can't be undone. The server can't delete received mail for good, only move it to Trash. Deleting a draft or a label is permanent.
 
+## Read-only mailboxes
+
+Set `MULTI_EMAIL_MCP_READ_ONLY=1` when you register a server and it offers only the tools that leave the mailbox alone. Use it for an account that isn't yours.
+
+```sh
+claude mcp add -s user -e MULTI_EMAIL_MCP_READ_ONLY=1 gmail-dad -- uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp dad
+```
+
+| Group | Tools | In read-only mode |
+| --- | --- | --- |
+| Read | `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `list_labels`, `get_draft`, `list_drafts` | Offered |
+| Change, can be undone | the label, trash and spam tools, `create_label`, `update_label`, `create_draft`, `update_draft` | Hidden |
+| Permanent | `send_message`, `reply`, `forward`, `delete_draft`, `delete_label` | Hidden |
+
+Each tool also tells the client which group it is in, through MCP's read-only and destructive hints, so a client can ask before the ones that send or delete.
+
+Read-only mode limits what an agent is offered. The sign-in still holds Google's `gmail.modify` permission, so keep the token file as private as before.
+
 ## Files in and out
 
 Mail is untrusted input. A message can ask an agent to attach a private file and send it away, or to save its attachment over a file that matters. So the server only reads files to send, and only saves attachments, inside folders you allow. The account's download folder, `~/.cache/multi-email-mcp/<name>/attachments`, is always allowed. To add others, set `MULTI_EMAIL_MCP_ATTACH_DIRS` when you register the server, with folders separated by `:`.
