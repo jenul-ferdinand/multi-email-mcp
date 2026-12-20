@@ -1,12 +1,76 @@
 """Build outgoing mail as RFC 822 messages for the Gmail API."""
 
-import base64
+import html
+import io
+import mimetypes
+import os
 from email.message import EmailMessage
 
-from multi_email_mcp import parsing
+from googleapiclient.http import MediaIoBaseUpload
+from mcp.server.mcpserver.exceptions import ToolError
+
+from multi_email_mcp import config, parsing
+
+LIMIT = 25 * 1024 * 1024
+RESUMABLE_FROM = 5 * 1024 * 1024
+CHUNK = 1024 * 1024
 
 
-def new(to, subject, body, cc="", bcc=""):
+def load(paths):
+    """Read files that are about to leave the machine.
+
+    A path outside config.ATTACH_DIRS is refused. Returns (filename,
+    maintype, subtype, bytes) for each path.
+    """
+    files, total = [], 0
+    for path in paths or ():
+        real = config.allowed(path)
+        if real is None:
+            folders = ", ".join(config.ATTACH_DIRS)
+            raise ToolError(
+                f"{path} is outside the folders this server may send files "
+                f"from: {folders}"
+            )
+        if not os.path.isfile(real):
+            raise ToolError(f"{path} is not a file")
+        total += os.path.getsize(real)
+        if total > LIMIT:
+            raise ToolError("The files total more than 25 MB, Gmail's limit.")
+        with open(real, "rb") as f:
+            data = f.read()
+        kind = mimetypes.guess_type(real)[0] or "application/octet-stream"
+        files.append((os.path.basename(real), *kind.split("/", 1), data))
+    return files
+
+
+def as_html(text):
+    return "<div>" + html.escape(text).replace("\n", "<br>") + "</div>"
+
+
+def new(
+    to,
+    subject,
+    body="",
+    cc="",
+    bcc="",
+    html_body="",
+    attachments=(),
+    inline_images=(),
+    signature="",
+):
+    """Build a message.
+
+    html_body becomes the rich alternative to body. inline_images are shown
+    where html_body refers to cid:image0, cid:image1 and so on. signature is
+    HTML placed under the body.
+    """
+    if inline_images and not html_body:
+        raise ToolError("inline_images need an html_body that refers to them.")
+    plain = body
+    if signature:
+        html_body = (html_body or as_html(body)) + "<br><br>" + signature
+        if plain:
+            plain += "\n\n" + parsing.html_to_text(signature)
     msg = EmailMessage()
     if to:
         msg["To"] = to
@@ -15,7 +79,25 @@ def new(to, subject, body, cc="", bcc=""):
         msg["Cc"] = cc
     if bcc:
         msg["Bcc"] = bcc
-    msg.set_content(body)
+    msg.set_content(plain or parsing.html_to_text(html_body))
+    if html_body:
+        msg.add_alternative(html_body, subtype="html")
+        rich = msg.get_body(preferencelist=("html",))
+        assert rich is not None
+        for i, (name, maintype, subtype, data) in enumerate(
+            load(inline_images)
+        ):
+            rich.add_related(
+                data,
+                maintype=maintype,
+                subtype=subtype,
+                cid=f"<image{i}>",
+                filename=name,
+            )
+    for name, maintype, subtype, data in load(attachments):
+        msg.add_attachment(
+            data, maintype=maintype, subtype=subtype, filename=name
+        )
     return msg
 
 
@@ -35,8 +117,14 @@ def prefixed(subject, prefix, also=()):
     return f"{prefix} {subject}".strip()
 
 
-def forward(original, to, comment="", cc="", bcc=""):
-    """Wrap a parsed message as a forward, carrying its attachments."""
+def forward(original, to, comment="", cc="", bcc="", **options):
+    """Wrap a parsed message as a forward, carrying its attachments.
+
+    The original is quoted as plain text, so its formatting and the images
+    shown inside it are not carried. options are passed to new(): html_body,
+    attachments, inline_images and signature apply to the note above the
+    forwarded message.
+    """
     part = original.get_body(preferencelist=("plain", "html"))
     text = part.get_content() if part else ""
     if part is not None and part.get_content_type() == "text/html":
@@ -53,9 +141,31 @@ def forward(original, to, comment="", cc="", bcc=""):
         ]
     )
     subject = prefixed(str(original.get("Subject", "")), "Fwd:", ("fw:",))
+    signed = options.pop("signature", "")
+    note = options.pop("html_body", "")
+    if signed and comment:
+        comment += "\n\n" + parsing.html_to_text(signed)
+    if note or signed:
+        rich = note or as_html(comment)
+        if signed and note:
+            rich += "<br><br>" + signed
+        options["html_body"] = rich + "<br><br>" + as_html(quoted)
     body = f"{comment}\n\n{quoted}" if comment else quoted
-    msg = new(to, subject, body, cc, bcc)
+    msg = new(to, subject, body, cc, bcc, **options)
+    thread_under(
+        msg,
+        {
+            "message-id": str(original.get("Message-ID", "")),
+            "references": str(original.get("References", "")),
+        },
+    )
     for attachment in original.iter_attachments():
+        if attachment.get_content_type() == "message/rfc822":
+            msg.add_attachment(
+                attachment.get_content(),
+                filename=attachment.get_filename() or "forwarded.eml",
+            )
+            continue
         data = attachment.get_payload(decode=True)
         if data is None:
             continue
@@ -68,5 +178,16 @@ def forward(original, to, comment="", cc="", bcc=""):
     return msg
 
 
-def raw(msg):
-    return base64.urlsafe_b64encode(msg.as_bytes()).decode()
+def upload(msg):
+    """Wrap a message for Gmail's upload endpoints, which take up to 35 MB.
+
+    A large message goes up in 1 MB pieces, so a slow connection does not
+    run into the timeout of a single request.
+    """
+    data = msg.as_bytes()
+    return MediaIoBaseUpload(
+        io.BytesIO(data),
+        mimetype="message/rfc822",
+        chunksize=CHUNK,
+        resumable=len(data) > RESUMABLE_FROM,
+    )
