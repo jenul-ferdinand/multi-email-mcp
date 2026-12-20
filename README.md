@@ -104,4 +104,6 @@ claude mcp add -s user -e MULTI_EMAIL_MCP_ATTACH_DIRS=~/Documents/outbox gmail-d
 
 A path that resolves outside those folders, a symlink included, is refused. Files in one message can total 25 MB.
 
+See [docs/SECURITY.md](docs/SECURITY.md) for what the server guards against and how to report a problem, and [docs/PRIVACY.md](docs/PRIVACY.md) for where your data goes.
+
 Python 3.11+. Unofficial and not affiliated with Google. MIT licensed.
