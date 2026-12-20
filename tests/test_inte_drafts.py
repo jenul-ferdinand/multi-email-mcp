@@ -16,7 +16,7 @@ def draft(draft_id, **headers):
         "id": draft_id,
         "message": {
             "id": "m-" + draft_id,
-            "threadId": "t9",
+            "threadId": "9a",
             "internalDate": "1700000000000",
             "snippet": "old body",
             "payload": {
@@ -31,17 +31,17 @@ def draft(draft_id, **headers):
     }
 
 
-SAVED = {"id": "d1", "message": {"id": "m2", "threadId": "t9"}}
+SAVED = {"id": "d1", "message": {"id": "m2", "threadId": "9a"}}
 
 
 def test_create_draft_as_a_reply_threads_under_the_last_message(gmail, sent):
     last = {"payload": {"headers": [{"name": "Message-ID", "value": "<1@x>"}]}}
     gmail.queue += [{"messages": [{}, last]}, SAVED]
-    ref = tools_drafts.create_draft("a@x.test", "Re: Hi", "hello", "", "", "t9")
-    assert (ref.draft_id, ref.thread_id) == ("d1", "t9")
-    assert ref.view_url.endswith("authuser=me@x.test#all/t9")
+    ref = tools_drafts.create_draft("a@x.test", "Re: Hi", "hello", "", "", "9a")
+    assert (ref.draft_id, ref.thread_id) == ("d1", "9a")
+    assert ref.view_url.endswith("authuser=me@x.test#all/thread-f:154")
     create = gmail.users().drafts().create.call_args
-    assert create.kwargs["body"]["message"]["threadId"] == "t9"
+    assert create.kwargs["body"]["message"]["threadId"] == "9a"
     assert sent(create)["In-Reply-To"] == "<1@x>"
 
 
@@ -60,7 +60,7 @@ def test_list_drafts_summarises_and_marks_failures(gmail):
     gmail.queue.append(ToolError("Gmail API error 404"))
     listing = tools_drafts.list_drafts("to:a@x.test")
     ok, failed = listing.drafts
-    assert (ok.to, ok.subject, ok.thread_id) == ("a@x.test", "Hi", "t9")
+    assert (ok.to, ok.subject, ok.thread_id) == ("a@x.test", "Hi", "9a")
     assert failed.error == "could not load"
     assert listing.next_page_token == "next"
 
@@ -78,7 +78,7 @@ def test_update_draft_keeps_what_was_not_given(gmail, sent):
     assert ref.message_id == "m2"
     update = gmail.users().drafts().update.call_args
     assert update.kwargs["id"] == "d1"
-    assert update.kwargs["body"]["message"]["threadId"] == "t9"
+    assert update.kwargs["body"]["message"]["threadId"] == "9a"
     msg = sent(update)
     assert (msg["Subject"], msg["To"]) == ("New", "a@x.test")
     assert msg["In-Reply-To"] == "<1@x>"

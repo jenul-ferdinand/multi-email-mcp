@@ -109,16 +109,18 @@ def address():
 def view_url(thread_id):
     """A link that opens a thread in Gmail, in this account, or "".
 
-    It never raises: a tool that has already sent or changed something must
-    not report failure because the link could not be built.
+    Gmail addresses a thread as thread-f: followed by its id as a decimal
+    number. This never raises: a tool that has already sent or changed
+    something must not report failure because the link could not be built.
     """
     if not thread_id:
         return ""
     try:
-        account = address()
-    except ToolError:
+        account, number = address(), int(thread_id, 16)
+    except (ToolError, ValueError):
         return ""
-    return f"https://mail.google.com/mail/?authuser={account}#all/{thread_id}"
+    base = "https://mail.google.com/mail/"
+    return f"{base}?authuser={account}#all/thread-f:{number}"
 
 
 def signature():

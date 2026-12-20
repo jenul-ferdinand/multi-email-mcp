@@ -86,7 +86,7 @@ def test_get_message_reads_one_message(gmail):
     gmail.queue.append(
         {
             "id": "m1",
-            "threadId": "t1",
+            "threadId": "1a",
             "internalDate": "1700000000000",
             "payload": {
                 "headers": [{"name": "Subject", "value": "Rates"}],
@@ -96,14 +96,14 @@ def test_get_message_reads_one_message(gmail):
         }
     )
     message = tools_messages.get_message("m1")
-    assert (message.thread_id, message.subject) == ("t1", "Rates")
+    assert (message.thread_id, message.subject) == ("1a", "Rates")
     assert message.body == "hi" and message.html_body == ""
-    assert message.view_url.endswith("authuser=me@x.test#all/t1")
+    assert message.view_url.endswith("authuser=me@x.test#all/thread-f:26")
 
 
 def test_modify_message_labels_changes_one_message(gmail):
     gmail.queue.append(
-        {"id": "m1", "threadId": "t1", "labelIds": ["STARRED", "INBOX"]}
+        {"id": "m1", "threadId": "1a", "labelIds": ["STARRED", "INBOX"]}
     )
     result = tools_messages.modify_message_labels("m1", ["STARRED"], ["UNREAD"])
     assert result.label_ids == ["INBOX", "STARRED"]
@@ -116,8 +116,8 @@ def test_modify_message_labels_changes_one_message(gmail):
 
 def test_message_spam_tools_add_and_remove_the_spam_label(gmail):
     gmail.queue += [
-        {"id": "m1", "threadId": "t1", "labelIds": ["SPAM"]},
-        {"id": "m1", "threadId": "t1", "labelIds": []},
+        {"id": "m1", "threadId": "1a", "labelIds": ["SPAM"]},
+        {"id": "m1", "threadId": "1a", "labelIds": []},
     ]
     assert tools_messages.mark_message_spam("m1").label_ids == ["SPAM"]
     modify = gmail.users().messages().modify
@@ -145,24 +145,24 @@ def test_trash_and_untrash_one_message(gmail):
 def test_thread_spam_tools_cover_every_message(gmail):
     gmail.queue += [
         {
-            "id": "t1",
+            "id": "1a",
             "messages": [{"labelIds": ["SPAM"]}, {"labelIds": ["SPAM"]}],
         },
-        {"id": "t1", "messages": [{"labelIds": []}]},
+        {"id": "1a", "messages": [{"labelIds": []}]},
     ]
-    assert tools_threads.mark_thread_spam("t1").label_ids == ["SPAM"]
+    assert tools_threads.mark_thread_spam("1a").label_ids == ["SPAM"]
     modify = gmail.users().threads().modify
     assert modify.call_args.kwargs["body"] == {
         "addLabelIds": ["SPAM"],
         "removeLabelIds": ["INBOX"],
     }
-    assert tools_threads.unmark_thread_spam("t1").label_ids == []
+    assert tools_threads.unmark_thread_spam("1a").label_ids == []
     assert modify.call_args.kwargs["body"] == {"removeLabelIds": ["SPAM"]}
 
 
 HTML_MESSAGE = {
     "id": "m1",
-    "threadId": "t1",
+    "threadId": "1a",
     "payload": {
         "headers": [{"name": "Subject", "value": "Rates"}],
         "mimeType": "text/html",
@@ -180,7 +180,7 @@ def test_get_message_as_html_keeps_the_source(gmail):
 
 def test_get_message_as_metadata_has_no_body(gmail):
     gmail.queue.append(
-        {"id": "m1", "threadId": "t1", "payload": HTML_MESSAGE["payload"]}
+        {"id": "m1", "threadId": "1a", "payload": HTML_MESSAGE["payload"]}
     )
     message = tools_messages.get_message("m1", format="metadata")
     assert (message.subject, message.body) == ("Rates", "")
@@ -190,7 +190,7 @@ def test_get_message_as_metadata_has_no_body(gmail):
 def test_get_message_as_raw_returns_the_source(gmail):
     source = b"From: ann@x.test\r\nSubject: Rates\r\n\r\nDue soon.\r\n"
     raw = base64.urlsafe_b64encode(source).decode()
-    gmail.queue.append({"id": "m1", "threadId": "t1", "raw": raw})
+    gmail.queue.append({"id": "m1", "threadId": "1a", "raw": raw})
     message = tools_messages.get_message(
         "m1", max_chars_per_message=20, format="raw"
     )
@@ -200,8 +200,8 @@ def test_get_message_as_raw_returns_the_source(gmail):
 
 
 def test_get_thread_passes_the_format_and_links_to_gmail(gmail):
-    gmail.queue.append({"id": "t1", "messages": [HTML_MESSAGE]})
-    thread = tools_threads.get_thread("t1", format="metadata")
-    assert thread.view_url.endswith("authuser=me@x.test#all/t1")
+    gmail.queue.append({"id": "1a", "messages": [HTML_MESSAGE]})
+    thread = tools_threads.get_thread("1a", format="metadata")
+    assert thread.view_url.endswith("authuser=me@x.test#all/thread-f:26")
     assert thread.messages[0].body == ""
     assert gmail.users().threads().get.call_args.kwargs["format"] == "metadata"

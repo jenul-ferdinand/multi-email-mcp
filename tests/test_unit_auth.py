@@ -102,10 +102,15 @@ def test_address_is_asked_for_once_and_used_in_gmail_links(monkeypatch):
 
     monkeypatch.setattr(auth, "client", MagicMock)
     monkeypatch.setattr(auth, "call", call)
-    link = "https://mail.google.com/mail/?authuser=me@x.test#all/t1"
-    assert auth.view_url("t1") == link
+    link = "https://mail.google.com/mail/?authuser=me@x.test#all/thread-f:255"
+    assert auth.view_url("ff") == link
     assert auth.address() == "me@x.test" and len(calls) == 1
     assert auth.view_url("") == ""
+
+
+def test_gmail_link_is_empty_for_an_id_that_is_not_hex(monkeypatch):
+    monkeypatch.setattr(auth, "address", lambda: "me@x.test")
+    assert auth.view_url("not-hex") == ""
 
 
 def test_signature_is_the_primary_address_one(monkeypatch):
@@ -128,7 +133,7 @@ def test_gmail_link_is_empty_when_the_address_cannot_be_fetched(monkeypatch):
 
     monkeypatch.setattr(auth, "client", MagicMock)
     monkeypatch.setattr(auth, "call", fail)
-    assert auth.view_url("t1") == ""
+    assert auth.view_url("ff") == ""
 
 
 def test_network_failure_reaches_the_agent_with_a_reason():
