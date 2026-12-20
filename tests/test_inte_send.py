@@ -8,14 +8,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from multi_email_mcp import tools_send
 
-SENT = {"id": "s1", "threadId": "t1"}
+SENT = {"id": "s1", "threadId": "1a"}
 
 
 def original(**headers):
     names = {"Message_ID": "Message-ID", "Reply_To": "Reply-To"}
     return {
         "id": "m1",
-        "threadId": "t1",
+        "threadId": "1a",
         "payload": {
             "headers": [
                 {"name": names.get(name, name), "value": value}
@@ -28,9 +28,9 @@ def original(**headers):
 def test_send_message_sends_a_new_plain_text_mail(gmail, sent):
     gmail.queue.append(SENT)
     result = tools_send.send_message("a@x.test", "Hi", "hello", cc="b@x.test")
-    assert (result.message_id, result.thread_id) == ("s1", "t1")
+    assert (result.message_id, result.thread_id) == ("s1", "1a")
     assert (result.to, result.cc) == ("a@x.test", "b@x.test")
-    assert result.view_url.endswith("authuser=me@x.test#all/t1")
+    assert result.view_url.endswith("authuser=me@x.test#all/thread-f:26")
     assert gmail.retries == [0]
     msg = sent(gmail.users().messages().send.call_args)
     assert (msg["To"], msg["Cc"], msg["Subject"]) == (
@@ -68,7 +68,7 @@ def test_reply_goes_to_the_sender_inside_the_thread(gmail, sent):
     ]
     tools_send.reply("m1", "thanks")
     send = gmail.users().messages().send.call_args
-    assert send.kwargs["body"]["threadId"] == "t1"
+    assert send.kwargs["body"]["threadId"] == "1a"
     msg = sent(send)
     assert (msg["To"], msg["Cc"]) == ("Ann <ann@x.test>", None)
     assert (msg["Subject"], msg["In-Reply-To"]) == ("Re: Rates", "<1@x>")
@@ -103,10 +103,10 @@ def test_forward_carries_the_text_and_the_attachments(gmail, sent):
         b"%PDF-1.7", maintype="application", subtype="pdf", filename="rates.pdf"
     )
     raw = base64.urlsafe_b64encode(mail.as_bytes()).decode()
-    gmail.queue += [{"raw": raw, "threadId": "t1"}, SENT]
+    gmail.queue += [{"raw": raw, "threadId": "1a"}, SENT]
     tools_send.forward("m1", "bob@x.test", "See below.")
     send = gmail.users().messages().send.call_args
-    assert send.kwargs["body"]["threadId"] == "t1"
+    assert send.kwargs["body"]["threadId"] == "1a"
     msg = sent(send)
     assert (msg["To"], msg["Subject"]) == ("bob@x.test", "Fwd: Rates notice")
     assert msg["In-Reply-To"] == "<1@x>"
