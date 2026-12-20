@@ -39,6 +39,7 @@ def test_create_draft_as_a_reply_threads_under_the_last_message(gmail, sent):
     gmail.queue += [{"messages": [{}, last]}, SAVED]
     ref = tools_drafts.create_draft("a@x.test", "Re: Hi", "hello", "", "", "t9")
     assert (ref.draft_id, ref.thread_id) == ("d1", "t9")
+    assert ref.view_url.endswith("authuser=me@x.test#all/t9")
     create = gmail.users().drafts().create.call_args
     assert create.kwargs["body"]["message"]["threadId"] == "t9"
     assert sent(create)["In-Reply-To"] == "<1@x>"
@@ -65,10 +66,14 @@ def test_list_drafts_summarises_and_marks_failures(gmail):
 
 
 def test_update_draft_keeps_what_was_not_given(gmail, sent):
-    gmail.queue += [
-        draft("d1", To="a@x.test", Subject="Old", In_Reply_To="<1@x>"),
-        SAVED,
-    ]
+    old = draft(
+        "d1",
+        From="alias@x.test",
+        To="a@x.test",
+        Subject="Old",
+        In_Reply_To="<1@x>",
+    )
+    gmail.queue += [old, SAVED]
     ref = tools_drafts.update_draft("d1", subject="New")
     assert ref.message_id == "m2"
     update = gmail.users().drafts().update.call_args
@@ -77,6 +82,7 @@ def test_update_draft_keeps_what_was_not_given(gmail, sent):
     msg = sent(update)
     assert (msg["Subject"], msg["To"]) == ("New", "a@x.test")
     assert msg["In-Reply-To"] == "<1@x>"
+    assert msg["From"] == "alias@x.test"
     assert msg.get_content().strip() == "old body"
 
 
@@ -84,3 +90,24 @@ def test_delete_draft_reports_the_id(gmail):
     gmail.queue.append("")
     assert tools_drafts.delete_draft("d1").id == "d1"
     gmail.users().drafts().delete.assert_called_once_with(userId="me", id="d1")
+
+
+def test_update_draft_replaces_text_and_takes_new_files(gmail, sent, outbox):
+    old = draft("d1", To="a@x.test", Subject="Old")
+    gmail.queue += [old, SAVED]
+    tools_drafts.update_draft(
+        "d1",
+        html_body="<p>New <b>text</b></p>",
+        attachments=[str(outbox / "rates.pdf")],
+    )
+    msg = sent(gmail.users().drafts().update.call_args)
+    assert msg.get_body(("plain",)).get_content().strip() == "New text"
+    assert "<b>text</b>" in msg.get_body(("html",)).get_content()
+    assert [a.get_filename() for a in msg.iter_attachments()] == ["rates.pdf"]
+
+
+def test_get_draft_passes_the_format_to_gmail(gmail):
+    gmail.queue.append(draft("d1", To="a@x.test", Subject="Hi"))
+    got = tools_drafts.get_draft("d1", format="metadata")
+    assert gmail.users().drafts().get.call_args.kwargs["format"] == "metadata"
+    assert (got.message.subject, got.message.body) == ("Hi", "")

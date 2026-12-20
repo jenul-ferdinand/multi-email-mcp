@@ -1,6 +1,6 @@
 """Tools that write, read, change and delete drafts."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -16,31 +16,54 @@ from multi_email_mcp.registry import tool
 
 
 def _ref(d):
+    thread_id = d["message"].get("threadId", "")
     return DraftRef(
         draft_id=d["id"],
         message_id=d["message"]["id"],
-        thread_id=d["message"].get("threadId", ""),
+        thread_id=thread_id,
+        view_url=auth.view_url(thread_id),
     )
+
+
+def _body(thread_id):
+    return {"message": {"threadId": thread_id}} if thread_id else {}
 
 
 @tool
 def create_draft(
     to: str,
     subject: str,
-    body: str,
+    body: str = "",
     cc: str = "",
     bcc: str = "",
     reply_to_thread_id: str = "",
+    html_body: str = "",
+    attachments: list[str] | None = None,
+    inline_images: list[str] | None = None,
+    include_signature: bool = False,
 ) -> DraftRef:
     """Create a draft for the user to review.
 
     Nothing is sent: the user sends it from Gmail, or send_message sends it
     by draft id. Give reply_to_thread_id to draft a reply inside an existing
-    thread.
+    thread. body is plain text; html_body is an optional rich version of it.
+    attachments and inline_images are file paths inside the folders this
+    server may send from, and html_body shows an inline image where it has
+    an img whose src is cid:image0, cid:image1 and so on. include_signature
+    adds the account's Gmail signature.
     """
     gmail = auth.client()
-    msg = compose.new(to, subject, body, cc, bcc)
-    message = {}
+    msg = compose.new(
+        to,
+        subject,
+        body,
+        cc,
+        bcc,
+        html_body=html_body,
+        attachments=attachments,
+        inline_images=inline_images,
+        signature=auth.signature() if include_signature else "",
+    )
     if reply_to_thread_id:
         t = auth.call(
             gmail.users()
@@ -53,10 +76,14 @@ def create_draft(
             )
         )
         compose.thread_under(msg, parsing.headers(t["messages"][-1]))
-        message["threadId"] = reply_to_thread_id
-    message["raw"] = compose.raw(msg)
     d = auth.call(
-        gmail.users().drafts().create(userId="me", body={"message": message})
+        gmail.users()
+        .drafts()
+        .create(
+            userId="me",
+            body=_body(reply_to_thread_id),
+            media_body=compose.upload(msg),
+        )
     )
     return _ref(d)
 
@@ -65,15 +92,24 @@ def create_draft(
 def get_draft(
     draft_id: str,
     max_chars_per_message: Annotated[int, Field(ge=1)] = 20000,
+    format: Literal["text", "html", "metadata", "raw"] = "text",
 ) -> Draft:
-    """Read one draft: recipients, subject, body and attachment list."""
+    """Read one draft: recipients, subject, body and attachment list.
+
+    format html adds the HTML source in html_body, metadata returns headers
+    with no body, and raw returns the RFC 822 source in raw.
+    """
     gmail = auth.client()
     d = auth.call(
-        gmail.users().drafts().get(userId="me", id=draft_id, format="full")
+        gmail.users()
+        .drafts()
+        .get(userId="me", id=draft_id, format=parsing.FORMATS[format])
     )
     return Draft(
         draft_id=d["id"],
-        message=parsing.message(gmail, d["message"], max_chars_per_message),
+        message=parsing.message(
+            gmail, d["message"], max_chars_per_message, format
+        ),
     )
 
 
@@ -122,6 +158,7 @@ def list_drafts(
         out.append(
             DraftSummary(
                 draft_id=did,
+                view_url=auth.view_url(m.get("threadId", "")),
                 message_id=m["id"],
                 thread_id=m.get("threadId", ""),
                 to=h.get("to", ""),
@@ -141,12 +178,16 @@ def update_draft(
     body: str = "",
     cc: str = "",
     bcc: str = "",
+    html_body: str = "",
+    attachments: list[str] | None = None,
+    inline_images: list[str] | None = None,
 ) -> DraftRef:
     """Change parts of a draft.
 
-    An argument left empty keeps what the draft has. The draft stays in its
-    thread. Attachments on the draft are dropped, so recreate a draft that
-    has files.
+    A recipient or subject left empty keeps what the draft has. Leave body
+    and html_body both empty to keep the text; give either one and it
+    replaces both. The draft stays in its thread. Files on the draft are
+    dropped unless attachments and inline_images name them again.
     """
     gmail = auth.client()
     d = auth.call(
@@ -154,23 +195,30 @@ def update_draft(
     )
     old = d["message"]
     h = parsing.headers(old)
+    if not (body or html_body):
+        body, html_body = parsing.body(gmail, old), parsing.html(gmail, old)
     msg = compose.new(
         to or h.get("to", ""),
         subject or h.get("subject", ""),
-        body or parsing.body(gmail, old),
+        body,
         cc or h.get("cc", ""),
         bcc or h.get("bcc", ""),
+        html_body=html_body,
+        attachments=attachments,
+        inline_images=inline_images,
     )
-    for name in ("In-Reply-To", "References"):
+    for name in ("From", "In-Reply-To", "References"):
         if h.get(name.lower()):
             msg[name] = h[name.lower()]
-    message = {"raw": compose.raw(msg)}
-    if old.get("threadId"):
-        message["threadId"] = old["threadId"]
     changed = auth.call(
         gmail.users()
         .drafts()
-        .update(userId="me", id=draft_id, body={"message": message})
+        .update(
+            userId="me",
+            id=draft_id,
+            body=_body(old.get("threadId", "")),
+            media_body=compose.upload(msg),
+        )
     )
     return _ref(changed)
 
