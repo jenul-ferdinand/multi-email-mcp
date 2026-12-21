@@ -4,7 +4,7 @@
 
 I made this to clean up and organise emails for my family and myself, my dad's and mum's inboxes are very unorganised. It's a local MCP server that gives Claude Code access to several email accounts at once, one copy per mailbox. Gmail through Google's API, and any mailbox Thunderbird can sign in to (Yahoo, for one) through a small Thunderbird add-on. It's one piece of a family agent setup I'm still building, to manage our financial documents and other paperwork.
 
-Other Gmail MCP servers exist and some handle multiple accounts. I wrote my own because it's a few hundred lines of Python I can read in full before trusting it with my parents' mailboxes, and it only does what I add to it.
+Other email MCP servers exist and some handle multiple accounts. I wrote my own because I want to read all of the code before trusting it with my parents' mailboxes. It's a few thousand lines, each provider sits in its own folder so you can read only the one you use, and it only does what I add to it.
 
 ## Set up once
 
