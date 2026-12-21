@@ -78,7 +78,7 @@ Drafts and outgoing mail take an `html_body`, `attachments`, `inline_images` and
 
 ## Mailboxes through Thunderbird
 
-Some providers, Yahoo among them, give no API and may not offer an app password. Thunderbird can still sign in to them, so the server can read such a mailbox through Thunderbird: an add-on inside it does the reading and talks to the server on this machine only. Thunderbird has to be open while you use it. This side reads only: there are no tools that move, delete or send.
+Some providers, Yahoo among them, give no API and may not offer an app password. Thunderbird can still sign in to them, so the server can read such a mailbox through Thunderbird: an add-on inside it does the reading and talks to the server on this machine only. Thunderbird has to be open while you use it. This side reads and files mail: it has no tools that send, and none that delete for good.
 
 1. Add the mailbox to Thunderbird and let it finish syncing.
 
@@ -105,6 +105,11 @@ Some providers, Yahoo among them, give no API and may not offer an app password.
 | `search_messages` | Search by folder, sender, recipient, subject, body, dates, unread, flagged or attachment, newest first |
 | `get_message` | Headers, text body and attachment list of one message, with the same `format` choices as Gmail |
 | `download_attachment` | Saves one attachment to disk and returns the path |
+| `move_messages`, `trash_messages` | Move up to 50 messages into a folder, or to Trash |
+| `mark_messages` | Mark up to 50 messages read or unread, flagged or unflagged |
+| `create_folder`, `rename_folder` | Create a folder, or rename one of your own |
+
+The last three rows change the mailbox and are hidden in read-only mode. A folder can't be deleted from here.
 
 There are no threads and no labels here: each result is one message, and a message lives in one folder. A search that matches more than 20,000 messages says so with `capped`; narrow it with a folder or dates.
 
