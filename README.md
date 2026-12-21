@@ -105,12 +105,26 @@ Some providers, Yahoo among them, give no API and may not offer an app password.
 | `download_attachment` | Saves one attachment to disk and returns the path |
 | `move_messages`, `trash_messages` | Move up to 50 messages into a folder, or to Trash |
 | `mark_messages` | Mark up to 50 messages read or unread, flagged or unflagged |
-| `move_matching`, `mark_matching` | Do the same to every message a search matches, and only if the count is the one you expect |
+| `move_matching`, `mark_matching` | Do the same to every message a search matches, up to 20,000 in one call, and only if the count is the one you expect |
 | `create_folder`, `rename_folder` | Create a folder, or rename one of your own |
 
 The last four rows change the mailbox and are hidden in read-only mode. A folder can't be deleted from here. Mail moved to Trash is removed for good by the provider after a while, on Yahoo about 7 days, so for a clean-up move it to a holding folder and empty that yourself.
 
 There are no threads and no labels here: each result is one message, and a message lives in one folder. A search that matches more than 20,000 messages says so with `capped`; narrow it with a folder or dates.
+
+## Limits
+
+| What | Gmail | Thunderbird |
+| --- | --- | --- |
+| Search results in one call | 50 threads | 50 messages |
+| Read in one call | 25 threads | 1 message |
+| Change by id in one call | 1 thread or message | 50 messages |
+| Change by search in one call | not offered | 20,000 messages |
+| Matches a search will count | Gmail's own estimate | 20,000 |
+| Files attached to one outgoing message | 25 MB | no sending |
+| Mail kept in Trash | 30 days | set by the provider, about 7 days on Yahoo |
+
+A change by search waits up to 30 minutes for Thunderbird to finish. The 20,000 figure is what the code allows: a change that large has not been timed against a real mailbox.
 
 ## Read-only mailboxes
 
@@ -122,13 +136,13 @@ claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_READ_ONLY=1 -- uvx --from gi
 
 | Group | Tools | In read-only mode |
 | --- | --- | --- |
-| Read | `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `list_labels`, `get_draft`, `list_drafts` | Offered |
-| Change, can be undone | the label, trash and spam tools, `create_label`, `update_label`, `create_draft`, `update_draft` | Hidden |
-| Permanent | `send_message`, `reply`, `forward`, `delete_draft`, `delete_label` | Hidden |
+| Read | Gmail: `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `list_labels`, `get_draft`, `list_drafts`. Thunderbird: `get_profile`, `list_folders`, `search_messages`, `get_message`, `download_attachment` | Offered |
+| Change, can be undone | Gmail: the label, trash and spam tools, `create_label`, `update_label`, `create_draft`, `update_draft`. Thunderbird: `move_messages`, `trash_messages`, `mark_messages`, `move_matching`, `mark_matching`, `create_folder`, `rename_folder` | Hidden |
+| Permanent | Gmail: `send_message`, `reply`, `forward`, `delete_draft`, `delete_label`. Thunderbird: none | Hidden |
 
 Each tool also tells the client which group it is in, through MCP's read-only and destructive hints, so a client can ask before the ones that send or delete.
 
-Read-only mode limits what an agent is offered. The sign-in still holds Google's `gmail.modify` permission, so keep the token file as private as before.
+Read-only mode limits what an agent is offered. The sign-in still holds Google's `gmail.modify` permission, and the Thunderbird add-on keeps its permission to move mail, so keep the token and link files as private as before.
 
 ## Files in and out
 
@@ -142,4 +156,4 @@ A path that resolves outside those folders, a symlink included, is refused. File
 
 See [docs/SECURITY.md](docs/SECURITY.md) for what the server guards against and how to report a problem, and [docs/PRIVACY.md](docs/PRIVACY.md) for where your data goes.
 
-Python 3.11+. Unofficial and not affiliated with Google. MIT licensed.
+Python 3.11+. Unofficial and not affiliated with Google, Yahoo or Mozilla. MIT licensed.
