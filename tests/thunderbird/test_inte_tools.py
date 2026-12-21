@@ -33,14 +33,15 @@ PART = {
 @pytest.fixture
 def addon(monkeypatch):
     """Replace the link: calls are recorded and answered from a queue."""
-    calls, answers = [], []
+    calls, answers, waits = [], [], []
 
-    def call(command, **args):
+    def call(command, wait=None, **args):
         calls.append((command, args))
+        waits.append(wait)
         return answers.pop(0)
 
     monkeypatch.setattr(link, "call", call)
-    call.calls, call.answers = calls, answers
+    call.calls, call.answers, call.waits = calls, answers, waits
     return call
 
 
@@ -178,6 +179,7 @@ def test_bulk_tools_pass_the_filter_and_the_expected_count(addon):
     assert command == "move_matching" and args["to"] == "/Trash"
     assert (args["folder"], args["author"]) == ("/INBOX", "ebay")
     assert args["expected"] == 240 and isinstance(args["before"], int)
+    assert addon.waits == [link.LONG, link.LONG]
     marking = addon.calls[1][1]
     assert marking["set_read"] is True and marking["flagged"] is None
 
@@ -193,10 +195,10 @@ def test_bulk_tools_refuse_a_filter_that_matches_everything(addon):
 
 
 @pytest.mark.anyio
-async def test_a_bulk_move_of_more_than_a_thousand_is_refused():
+async def test_a_bulk_move_past_the_search_limit_is_refused():
     config.use("thunderbird:test")
     asked = {"where": {"folder": "/INBOX"}, "folder": "/Trash"}
     with pytest.raises(ToolError, match="expected"):
         await server.build().call_tool(
-            "move_matching", {**asked, "expected": 1001}
+            "move_matching", {**asked, "expected": 20001}
         )

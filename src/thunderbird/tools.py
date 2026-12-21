@@ -24,7 +24,7 @@ from multi_email_mcp.thunderbird.models import (
 )
 
 Ids = Annotated[list[str], Field(min_length=1, max_length=50)]
-Expected = Annotated[int, Field(ge=1, le=1000)]
+Expected = Annotated[int, Field(ge=1, le=20000)]
 
 
 def _when(value, name):
@@ -247,9 +247,9 @@ def move_messages(message_ids: Ids, folder: str) -> Moved:
 def trash_messages(message_ids: Ids) -> Moved:
     """Move up to 50 messages to Trash.
 
-    Nothing is deleted for good here: move_messages takes them back out
-    until the mail provider empties Trash. If any id cannot be found,
-    nothing is moved.
+    move_messages takes them back out, but only until the mail provider
+    empties Trash: Yahoo does that after about 7 days. If any id cannot be
+    found, nothing is moved.
     """
     return Moved(**link.call("trash", ids=message_ids))
 
@@ -293,15 +293,21 @@ def rename_folder(folder: str, name: str) -> Folder:
 
 @changes
 def move_matching(where: Filter, folder: str, expected: Expected) -> Changed:
-    """Move every message a search matches into a folder, up to 1000.
+    """Move every message a search matches into a folder.
 
-    Use it for bulk filing, and to trash in bulk by giving the Trash path.
     Run search_messages with the same fields first and pass its total as
     expected: if the count differs by then, nothing is moved. folder is a
-    path from list_folders.
+    path from list_folders. For a clean-up, prefer a holding folder to
+    Trash: mail in Trash is removed for good by the provider, on Yahoo
+    after about 7 days, while a holding folder keeps it until someone has
+    looked. A large move can take minutes.
     """
     done = link.call(
-        "move_matching", **_narrow(where), to=folder, expected=expected
+        "move_matching",
+        wait=link.LONG,
+        **_narrow(where),
+        to=folder,
+        expected=expected,
     )
     return Changed(**done)
 
@@ -313,16 +319,17 @@ def mark_matching(
     read: bool | None = None,
     flagged: bool | None = None,
 ) -> Changed:
-    """Mark every message a search matches, up to 1000.
+    """Mark every message a search matches.
 
     Run search_messages with the same fields first and pass its total as
     expected: if the count differs by then, nothing is marked. Only the
-    states given change.
+    states given change. A large one can take minutes.
     """
     if read is None and flagged is None:
         raise ToolError("Give read, flagged or both.")
     done = link.call(
         "mark_matching",
+        wait=link.LONG,
         **_narrow(where),
         expected=expected,
         set_read=read,

@@ -161,6 +161,18 @@ async function expected(args) {
   return all;
 }
 
+async function each(all, size, change) {
+  for (let done = 0; done < all.length; done += size) {
+    try {
+      await change(all.slice(done, done + size));
+    } catch (e) {
+      throw new Error(
+        `Changed ${done} of ${all.length}, then failed: ${e.message || e}`
+      );
+    }
+  }
+}
+
 function marks(args) {
   const change = {};
   for (const key of ["read", "flagged"]) {
@@ -211,9 +223,8 @@ const commands = {
 
   async create_folder(args) {
     const a = await account();
-    const parent = args.parent
-      ? (await folder(a, args.parent)).id
-      : a.rootFolder.id;
+    const top = a.rootFolder ? a.rootFolder.id : a;
+    const parent = args.parent ? (await folder(a, args.parent)).id : top;
     return described(await browser.folders.create(parent, args.name));
   },
 
@@ -239,21 +250,19 @@ const commands = {
   async move_matching(args) {
     const where = await folder(await account(), args.to);
     const all = await expected(args);
-    for (let i = 0; i < all.length; i += 200) {
-      await browser.messages.move(
-        all.slice(i, i + 200).map((h) => h.id),
+    await each(all, 200, (some) =>
+      browser.messages.move(
+        some.map((h) => h.id),
         where.id
-      );
-    }
+      )
+    );
     return { count: all.length, folder: where.path };
   },
 
   async mark_matching(args) {
     const change = marks({ read: args.set_read, flagged: args.set_flagged });
     const all = await expected(args);
-    for (const h of all) {
-      await browser.messages.update(h.id, change);
-    }
+    await each(all, 1, ([h]) => browser.messages.update(h.id, change));
     return { count: all.length };
   },
 
