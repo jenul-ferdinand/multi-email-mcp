@@ -34,6 +34,7 @@ from multi_email_mcp.shared import config
 PICKUP = 10
 ANSWER = 120
 LONG = 1800
+REFUSED = "Thunderbird could not do this:"
 MARGIN = 15
 UNFINISHED = (
     "Thunderbird has not answered yet. If this was a change it "
@@ -190,7 +191,7 @@ def _run(command, args, wait):
             if answer.get("id") == job["id"]:
                 break
         if "error" in answer:
-            raise ToolError(f"Thunderbird could not do this: {answer['error']}")
+            raise ToolError(f"{REFUSED} {answer['error']}")
         return answer.get("result")
 
 
