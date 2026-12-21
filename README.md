@@ -103,7 +103,7 @@ Some providers, Yahoo among them, give no API and may not offer an app password.
 | `get_profile` | Mailbox address and folder count |
 | `list_folders` | Every folder with its role and message counts |
 | `search_messages` | Search by folder, sender, recipient, subject, body, dates, unread, flagged or attachment, newest first |
-| `get_message` | Headers, text body and attachment list of one message, with the same `format` choices as Gmail |
+| `get_message`, `get_messages` | Headers, text body and attachment list, for one message or up to 50 in one call, with the same `format` choices as Gmail |
 | `download_attachment` | Saves one attachment to disk and returns the path |
 | `move_messages`, `trash_messages` | Move up to 50 messages into a folder, or to Trash |
 | `mark_messages` | Mark up to 50 messages read or unread, flagged or unflagged |
@@ -119,7 +119,7 @@ There are no threads and no labels here: each result is one message, and a messa
 | What | Gmail | Thunderbird |
 | --- | --- | --- |
 | Search results in one call | 50 threads | 50 messages |
-| Read in one call | 25 threads | 1 message |
+| Read in one call | 25 threads | 50 messages |
 | Change by id in one call | 1 thread or message | 50 messages |
 | Change by search in one call | 20,000 messages | 20,000 messages |
 | Matches a search will count | Gmail's own estimate | 20,000 |
@@ -138,7 +138,7 @@ claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_READ_ONLY=1 -- uvx --from gi
 
 | Group | Tools | In read-only mode |
 | --- | --- | --- |
-| Read | Gmail: `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `list_labels`, `get_draft`, `list_drafts`, `count_matching`, `count_senders`. Thunderbird: `get_profile`, `list_folders`, `search_messages`, `get_message`, `download_attachment` | Offered |
+| Read | Gmail: `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `list_labels`, `get_draft`, `list_drafts`, `count_matching`, `count_senders`. Thunderbird: `get_profile`, `list_folders`, `search_messages`, `get_message`, `get_messages`, `download_attachment` | Offered |
 | Change, can be undone | Gmail: the label, trash and spam tools, `modify_matching`, `create_label`, `update_label`, `create_draft`, `update_draft`. Thunderbird: `move_messages`, `trash_messages`, `mark_messages`, `move_matching`, `mark_matching`, `create_folder`, `rename_folder` | Hidden |
 | Permanent | Gmail: `send_message`, `reply`, `forward`, `delete_draft`, `delete_label`. Thunderbird: none | Hidden |
 
