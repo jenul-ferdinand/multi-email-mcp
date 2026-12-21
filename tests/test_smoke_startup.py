@@ -10,7 +10,8 @@ import sys
 import threading
 from pathlib import Path
 
-from multi_email_mcp import config, registry, server  # noqa: F401
+from multi_email_mcp import gmail, thunderbird  # noqa: F401
+from multi_email_mcp.shared import config, registry
 
 COMMAND = str(Path(sys.executable).parent / "multi-email-mcp")
 
@@ -67,8 +68,8 @@ def start_and_list_tools(account="smoke", **environment):
 def test_server_starts_and_lists_its_tools():
     hello, tools = start_and_list_tools(MULTI_EMAIL_MCP_READ_ONLY="")
     assert hello["serverInfo"]["name"] == "gmail-smoke"
-    gmail = {fn.__name__ for fn in registry.tools("gmail")}
-    assert {t["name"] for t in tools} == gmail
+    expected = {fn.__name__ for fn in registry.tools("gmail")}
+    assert {t["name"] for t in tools} == expected
     assert all("outputSchema" in t for t in tools)
     hints = {t["name"]: t["annotations"] for t in tools}
     assert hints["search_threads"]["readOnlyHint"] is True

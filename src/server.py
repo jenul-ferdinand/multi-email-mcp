@@ -4,30 +4,22 @@ multi-email-mcp <account>         start the server (what Claude Code runs)
 multi-email-mcp <account> auth    sign that account in, rewrite its token
 
 A bare account is Gmail. thunderbird:<account> reads a mailbox through
-Thunderbird, and auth then writes the add-on to install there.
-
-The tools live in the tools_* modules, grouped by what they act on.
+Thunderbird, and auth then writes the add-on to install there. Each provider
+is a folder, and only the one asked for is loaded.
 """
 
 import sys
+from importlib import import_module
 
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
 
-from multi_email_mcp import (  # noqa: F401
-    auth,
-    config,
-    thunderbird,
-    tools_account,
-    tools_attachments,
-    tools_drafts,
-    tools_labels,
-    tools_messages,
-    tools_send,
-    tools_threads,
-    tools_thunderbird,
-)
-from multi_email_mcp.registry import ANNOTATIONS, KINDS, tools
+from multi_email_mcp.shared import config
+from multi_email_mcp.shared.registry import ANNOTATIONS, KINDS, tools
+
+
+def provider():
+    """Load the provider config.use() selected, registering its tools."""
+    return import_module(f"multi_email_mcp.{config.PROVIDER}")
 
 
 def build() -> MCPServer:
@@ -36,6 +28,7 @@ def build() -> MCPServer:
     In read-only mode only the tools that leave the mailbox alone are
     registered. The sign-in itself still holds its full permission.
     """
+    provider()
     mcp = MCPServer(config.SERVER)
     for fn in tools(config.PROVIDER):
         kind = KINDS[fn]
@@ -53,13 +46,9 @@ def main():
         config.use(args[0])
     except ValueError:
         sys.exit(config.USAGE)
-    module = thunderbird if config.PROVIDER == "thunderbird" else auth
+    chosen = provider()
     if args[1:] == ["auth"]:
-        module.sign_in()
+        chosen.sign_in()
         return
-    if config.PROVIDER == "thunderbird":
-        try:
-            thunderbird.listen()
-        except ToolError:
-            pass
+    getattr(chosen, "start", lambda: None)()
     build().run()
