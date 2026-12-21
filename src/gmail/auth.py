@@ -1,0 +1,190 @@
+"""Google sign-in, the stored token, and the Gmail API client.
+
+Failures the agent can act on are raised as ToolError: mcp 2.x only passes
+that type's message on, and hides the text of any other exception.
+"""
+
+import os
+import queue
+import sys
+import threading
+
+import httplib2
+from google.auth.exceptions import RefreshError
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from google_auth_httplib2 import AuthorizedHttp
+from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
+from googleapiclient.http import BatchHttpRequest, build_http
+from mcp.server.mcpserver.exceptions import ToolError
+
+from multi_email_mcp.shared import config
+
+RETRIES = 4
+CLIENT = os.path.join(config.HOME, "credentials.json")
+SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
+
+_lock = threading.Lock()
+_creds = None
+_service = None
+_address = None
+_pool = queue.LifoQueue()
+
+
+def token():
+    """Where the signed-in account's token is kept."""
+    return os.path.join(config.HOME, "tokens", f"{config.ACCOUNT}.json")
+
+
+def save(creds):
+    os.makedirs(os.path.dirname(token()), mode=0o700, exist_ok=True)
+    fd = os.open(token(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(creds.to_json())
+
+
+def _credentials():
+    """Load or refresh the stored sign-in. The caller holds _lock."""
+    global _creds, _service, _address, _pool
+    if _creds is None:
+        if not os.path.isfile(token()):
+            raise ToolError(config.REAUTH)
+        _creds = Credentials.from_authorized_user_file(token(), SCOPES)
+        _service, _address, _pool = None, None, queue.LifoQueue()
+    if not _creds.valid:
+        try:
+            _creds.refresh(Request())
+        except RefreshError as e:
+            _creds = None
+            raise ToolError(f"{config.REAUTH} ({e})") from e
+        save(_creds)
+    return _creds
+
+
+def client():
+    """The Gmail API object that tools build requests from.
+
+    It is shared and sends nothing itself: pass each request to call().
+    """
+    global _service
+    with _lock:
+        creds = _credentials()
+        if _service is None:
+            _service = build(
+                "gmail", "v1", credentials=creds, cache_discovery=False
+            )
+        return _service
+
+
+def call(request, retries=RETRIES):
+    """Send one request, or one batch, on a pooled connection.
+
+    Pass retries=0 for a request that must not run twice, such as a send.
+    """
+    with _lock:
+        creds, pool = _credentials(), _pool
+    try:
+        http = pool.get_nowait()
+    except queue.Empty:
+        http = AuthorizedHttp(creds, http=build_http())
+    batch = isinstance(request, BatchHttpRequest)
+    options = {} if batch else {"num_retries": retries}
+    try:
+        return request.execute(http=http, **options)
+    except HttpError as e:
+        raise ToolError(f"Gmail API error {e.status_code}: {e.reason}") from e
+    except RefreshError as e:
+        raise ToolError(f"{config.REAUTH} ({e})") from e
+    except (OSError, httplib2.HttpLib2Error) as e:
+        raise ToolError(f"Network error talking to Gmail: {e}") from e
+    finally:
+        pool.put(http)
+
+
+def address():
+    """The signed-in email address, asked for once per sign-in."""
+    global _address
+    if _address is None:
+        profile = call(client().users().getProfile(userId="me"))
+        _address = profile["emailAddress"]
+    return _address
+
+
+def view_url(thread_id):
+    """A link that opens a thread in Gmail, in this account, or "".
+
+    Gmail addresses a thread as thread-f: followed by its id as a decimal
+    number. This never raises: a tool that has already sent or changed
+    something must not report failure because the link could not be built.
+    """
+    if not thread_id:
+        return ""
+    try:
+        account, number = address(), int(thread_id, 16)
+    except (ToolError, ValueError):
+        return ""
+    base = "https://mail.google.com/mail/"
+    return f"{base}?authuser={account}#all/thread-f:{number}"
+
+
+def signature():
+    """The HTML signature of the account's primary address, or ""."""
+    listing = call(client().users().settings().sendAs().list(userId="me"))
+    for sender in listing.get("sendAs", []):
+        if sender.get("isPrimary"):
+            return sender.get("signature", "")
+    return ""
+
+
+def call_many(gmail, requests):
+    """Send several requests in one batch and return the answers by key.
+
+    requests maps a key to a function that builds that request. A request
+    that fails inside the batch is tried once more on its own, where the
+    retries of call() apply. One that still fails is left out of the result.
+    """
+    found = {}
+
+    def collect(request_id, response, exception):
+        if exception is None:
+            found[request_id] = response
+
+    if requests:
+        batch = gmail.new_batch_http_request(callback=collect)
+        for key, build_request in requests.items():
+            batch.add(build_request(), request_id=key)
+        call(batch)
+    for key, build_request in requests.items():
+        if key not in found:
+            try:
+                found[key] = call(build_request())
+            except ToolError:
+                pass
+    return found
+
+
+def sign_in():
+    from google_auth_oauthlib.flow import InstalledAppFlow
+
+    if not os.path.isfile(CLIENT):
+        sys.exit(f"missing {CLIENT}")
+    flow = InstalledAppFlow.from_client_secrets_file(CLIENT, SCOPES)
+    creds = flow.run_local_server(
+        host="localhost",
+        port=0,
+        open_browser=False,
+        authorization_prompt_message="Open this URL in your browser:\n{url}\n",
+        success_message="Signed in. You can close this tab.",
+        timeout_seconds=600,
+        access_type="offline",
+        prompt="consent",
+    )
+    save(creds)
+    profile = (
+        build("gmail", "v1", credentials=creds, cache_discovery=False)
+        .users()
+        .getProfile(userId="me")
+        .execute()
+    )
+    print("signed in as", profile["emailAddress"])

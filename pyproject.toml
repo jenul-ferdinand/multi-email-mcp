@@ -24,8 +24,16 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["multi_email_mcp"]
+packages = [
+    "multi_email_mcp",
+    "multi_email_mcp.shared",
+    "multi_email_mcp.gmail",
+    "multi_email_mcp.thunderbird",
+]
 package-dir = { multi_email_mcp = "src" }
+
+[tool.setuptools.package-data]
+"multi_email_mcp.thunderbird" = ["addon/*"]
 
 [dependency-groups]
 dev = ["ruff>=0.17", "pytest>=9"]
@@ -44,6 +52,7 @@ known-first-party = ["multi_email_mcp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "--import-mode=importlib"
 
 [tool.uv]
 config-settings = { editable_mode = "strict" }

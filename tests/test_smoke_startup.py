@@ -10,7 +10,8 @@ import sys
 import threading
 from pathlib import Path
 
-from multi_email_mcp import config, registry, server  # noqa: F401
+from multi_email_mcp import gmail, thunderbird  # noqa: F401
+from multi_email_mcp.shared import config, registry
 
 COMMAND = str(Path(sys.executable).parent / "multi-email-mcp")
 
@@ -22,10 +23,10 @@ def rpc(id, method, params=None):
     return json.dumps(message) + "\n"
 
 
-def start_and_list_tools(**environment):
+def start_and_list_tools(account="smoke", **environment):
     """Start the server, do the handshake, and return its two replies."""
     proc = subprocess.Popen(
-        [COMMAND, "smoke"],
+        [COMMAND, account],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
@@ -67,7 +68,8 @@ def start_and_list_tools(**environment):
 def test_server_starts_and_lists_its_tools():
     hello, tools = start_and_list_tools(MULTI_EMAIL_MCP_READ_ONLY="")
     assert hello["serverInfo"]["name"] == "gmail-smoke"
-    assert {t["name"] for t in tools} == {fn.__name__ for fn in registry.TOOLS}
+    expected = {fn.__name__ for fn in registry.tools("gmail")}
+    assert {t["name"] for t in tools} == expected
     assert all("outputSchema" in t for t in tools)
     hints = {t["name"]: t["annotations"] for t in tools}
     assert hints["search_threads"]["readOnlyHint"] is True
@@ -79,6 +81,24 @@ def test_read_only_server_offers_nothing_that_changes_the_mailbox():
     names = {t["name"] for t in tools}
     assert "search_threads" in names and "get_threads" in names
     assert not names & {"send_message", "trash_thread", "create_draft"}
+    assert all(t["annotations"]["readOnlyHint"] for t in tools)
+
+
+def test_thunderbird_server_starts_without_a_link():
+    hello, tools = start_and_list_tools(
+        "thunderbird:smoke", MULTI_EMAIL_MCP_READ_ONLY=""
+    )
+    assert hello["serverInfo"]["name"] == "smoke"
+    names = {fn.__name__ for fn in registry.tools("thunderbird")}
+    assert {t["name"] for t in tools} == names
+
+
+def test_read_only_thunderbird_server_cannot_file_mail():
+    _, tools = start_and_list_tools(
+        "thunderbird:smoke", MULTI_EMAIL_MCP_READ_ONLY="1"
+    )
+    names = {t["name"] for t in tools}
+    assert "search_messages" in names and len(names) == 5
     assert all(t["annotations"]["readOnlyHint"] for t in tools)
 
 

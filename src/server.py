@@ -1,27 +1,25 @@
-"""MCP server for one Gmail account, over stdio.
+"""MCP server for one mailbox, over stdio.
 
 multi-email-mcp <account>         start the server (what Claude Code runs)
 multi-email-mcp <account> auth    sign that account in, rewrite its token
 
-The tools live in the tools_* modules, grouped by what they act on.
+A bare account is Gmail. thunderbird:<account> reads a mailbox through
+Thunderbird, and auth then writes the add-on to install there. Each provider
+is a folder, and only the one asked for is loaded.
 """
 
 import sys
+from importlib import import_module
 
 from mcp.server.mcpserver import MCPServer
 
-from multi_email_mcp import (  # noqa: F401
-    auth,
-    config,
-    tools_account,
-    tools_attachments,
-    tools_drafts,
-    tools_labels,
-    tools_messages,
-    tools_send,
-    tools_threads,
-)
-from multi_email_mcp.registry import ANNOTATIONS, KINDS, TOOLS
+from multi_email_mcp.shared import config
+from multi_email_mcp.shared.registry import ANNOTATIONS, KINDS, tools
+
+
+def provider():
+    """Load the provider config.use() selected, registering its tools."""
+    return import_module(f"multi_email_mcp.{config.PROVIDER}")
 
 
 def build() -> MCPServer:
@@ -30,8 +28,9 @@ def build() -> MCPServer:
     In read-only mode only the tools that leave the mailbox alone are
     registered. The sign-in itself still holds its full permission.
     """
-    mcp = MCPServer(f"gmail-{config.ACCOUNT}")
-    for fn in TOOLS:
+    provider()
+    mcp = MCPServer(config.SERVER)
+    for fn in tools(config.PROVIDER):
         kind = KINDS[fn]
         if config.READ_ONLY and kind != "read":
             continue
@@ -47,7 +46,9 @@ def main():
         config.use(args[0])
     except ValueError:
         sys.exit(config.USAGE)
+    chosen = provider()
     if args[1:] == ["auth"]:
-        auth.sign_in()
-    else:
-        build().run()
+        chosen.sign_in()
+        return
+    getattr(chosen, "start", lambda: None)()
+    build().run()

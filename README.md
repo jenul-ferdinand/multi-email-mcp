@@ -2,7 +2,7 @@
 
 ![Multi Email MCP](.github/banner.png)
 
-I made this to clean up and organise emails for my family and myself, my dad's and mum's inboxes are very unorganised. It's a local MCP server that gives Claude Code access to several email accounts at once, one copy per mailbox. Gmail only for now, Yahoo is planned. It's one piece of a family agent setup I'm still building, to manage our financial documents and other paperwork.
+I made this to clean up and organise emails for my family and myself, my dad's and mum's inboxes are very unorganised. It's a local MCP server that gives Claude Code access to several email accounts at once, one copy per mailbox. Gmail through Google's API, and any mailbox Thunderbird can sign in to (Yahoo, for one) through a small Thunderbird add-on. It's one piece of a family agent setup I'm still building, to manage our financial documents and other paperwork.
 
 Other Gmail MCP servers exist and some handle multiple accounts. I wrote my own because it's a few hundred lines of Python I can read in full before trusting it with my parents' mailboxes, and it only does what I add to it.
 
@@ -52,7 +52,7 @@ To remove an account, delete its token file and run `claude mcp remove` for its 
 
 ## Development
 
-Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned Gmail data, `test_smoke_*` for starting the real command. After adding a file to `src/`, or deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`.
+Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Each provider is a folder in `src/` (`gmail/`, `thunderbird/`) that imports only from `shared/`, never from another provider, and the server loads only the one it was started for. `tests/` mirrors those folders. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned data, `test_smoke_*` for starting the real command. The add-on's own script is only run by `tests/thunderbird/test_smoke_live.py`, which is skipped unless you set `MULTI_EMAIL_MCP_LIVE=thunderbird:<account>` with Thunderbird open. `test_smoke_live_changes.py` also needs `MULTI_EMAIL_MCP_LIVE_CHANGES=1`: it moves one inbox message through every changing tool and puts it back. After adding a file to `src/`, or deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`.
 
 ## Tools
 
@@ -75,6 +75,44 @@ The read tools take a `format`: `text` (the default), `html`, `metadata`, and `r
 Drafts and outgoing mail take an `html_body`, `attachments`, `inline_images` and `include_signature`.
 
 `send_message`, `reply` and `forward` send straight away and can't be undone. The server can't delete received mail for good, only move it to Trash. Deleting a draft or a label is permanent.
+
+## Mailboxes through Thunderbird
+
+Some providers, Yahoo among them, give no API and may not offer an app password. Thunderbird can still sign in to them, so the server can read such a mailbox through Thunderbird: an add-on inside it does the reading and talks to the server on this machine only. Thunderbird has to be open while you use it. This side reads and files mail: it has no tools that send, and none that delete for good.
+
+1. Add the mailbox to Thunderbird and let it finish syncing.
+
+2. Make the link and the add-on. It asks for the mailbox's address:
+
+   ```sh
+   uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp thunderbird:yahoo-dad auth
+   ```
+
+   It writes `~/.config/multi-email-mcp/thunderbird/yahoo-dad.json` and `yahoo-dad.xpi`, both owner-only. The add-on file holds the secret the server expects, so keep it private.
+
+3. In Thunderbird, open Add-ons and Themes, click the gear icon, choose Install Add-on From File and pick that `.xpi`.
+
+4. Register the server, then restart Claude Code:
+
+   ```sh
+   claude mcp add -s user yahoo-dad -- uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp thunderbird:yahoo-dad
+   ```
+
+| Tool | What it does |
+| --- | --- |
+| `get_profile` | Mailbox address and folder count |
+| `list_folders` | Every folder with its role and message counts |
+| `search_messages` | Search by folder, sender, recipient, subject, body, dates, unread, flagged or attachment, newest first |
+| `get_message` | Headers, text body and attachment list of one message, with the same `format` choices as Gmail |
+| `download_attachment` | Saves one attachment to disk and returns the path |
+| `move_messages`, `trash_messages` | Move up to 50 messages into a folder, or to Trash |
+| `mark_messages` | Mark up to 50 messages read or unread, flagged or unflagged |
+| `move_matching`, `mark_matching` | Do the same to every message a search matches, and only if the count is the one you expect |
+| `create_folder`, `rename_folder` | Create a folder, or rename one of your own |
+
+The last four rows change the mailbox and are hidden in read-only mode. A folder can't be deleted from here. Mail moved to Trash is removed for good by the provider after a while, on Yahoo about 7 days, so for a clean-up move it to a holding folder and empty that yourself.
+
+There are no threads and no labels here: each result is one message, and a message lives in one folder. A search that matches more than 20,000 messages says so with `capped`; narrow it with a folder or dates.
 
 ## Read-only mailboxes
 
