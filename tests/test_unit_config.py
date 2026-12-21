@@ -13,7 +13,20 @@ def test_use_derives_paths_from_the_account_name():
     assert "multi-email-mcp dad-gmail auth" in config.REAUTH
 
 
-@pytest.mark.parametrize("name", ["", "../x", "Dad", "a b", "a/b", "a.json"])
+def test_thunderbird_prefix_picks_the_provider_and_the_server_name():
+    config.use("dad")
+    assert (config.PROVIDER, config.SERVER) == ("gmail", "gmail-dad")
+    config.use("thunderbird:yahoo-dad")
+    assert (config.PROVIDER, config.SERVER) == ("thunderbird", "yahoo-dad")
+    assert config.ACCOUNT == "yahoo-dad"
+    assert config.BRIDGE.endswith("/multi-email-mcp/thunderbird/yahoo-dad.json")
+    assert "multi-email-mcp thunderbird:yahoo-dad auth" in config.REAUTH
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["", "../x", "Dad", "a b", "a/b", "a.json", "yahoo:dad", "thunderbird:"],
+)
 def test_use_rejects_names_unsafe_in_a_path(name):
     with pytest.raises(ValueError):
         config.use(name)
