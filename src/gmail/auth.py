@@ -22,6 +22,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from multi_email_mcp.shared import config
 
 RETRIES = 4
+CLIENT = os.path.join(config.HOME, "credentials.json")
+SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 
 _lock = threading.Lock()
 _creds = None
@@ -30,9 +32,14 @@ _address = None
 _pool = queue.LifoQueue()
 
 
+def token():
+    """Where the signed-in account's token is kept."""
+    return os.path.join(config.HOME, "tokens", f"{config.ACCOUNT}.json")
+
+
 def save(creds):
-    os.makedirs(os.path.dirname(config.TOKEN), mode=0o700, exist_ok=True)
-    fd = os.open(config.TOKEN, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.makedirs(os.path.dirname(token()), mode=0o700, exist_ok=True)
+    fd = os.open(token(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(creds.to_json())
 
@@ -41,11 +48,9 @@ def _credentials():
     """Load or refresh the stored sign-in. The caller holds _lock."""
     global _creds, _service, _address, _pool
     if _creds is None:
-        if not os.path.isfile(config.TOKEN):
+        if not os.path.isfile(token()):
             raise ToolError(config.REAUTH)
-        _creds = Credentials.from_authorized_user_file(
-            config.TOKEN, config.SCOPES
-        )
+        _creds = Credentials.from_authorized_user_file(token(), SCOPES)
         _service, _address, _pool = None, None, queue.LifoQueue()
     if not _creds.valid:
         try:
@@ -162,11 +167,9 @@ def call_many(gmail, requests):
 def sign_in():
     from google_auth_oauthlib.flow import InstalledAppFlow
 
-    if not os.path.isfile(config.CLIENT):
-        sys.exit(f"missing {config.CLIENT}")
-    flow = InstalledAppFlow.from_client_secrets_file(
-        config.CLIENT, config.SCOPES
-    )
+    if not os.path.isfile(CLIENT):
+        sys.exit(f"missing {CLIENT}")
+    flow = InstalledAppFlow.from_client_secrets_file(CLIENT, SCOPES)
     creds = flow.run_local_server(
         host="localhost",
         port=0,

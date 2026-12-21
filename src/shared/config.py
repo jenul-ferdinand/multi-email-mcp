@@ -13,11 +13,9 @@ USAGE = (
     "thunderbird:<account> for a mailbox Thunderbird is signed in to)"
 )
 HOME = os.path.expanduser("~/.config/multi-email-mcp")
-CLIENT = os.path.join(HOME, "credentials.json")
-SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 
-ACCOUNT = TOKEN = ATTACHMENTS = ATTACH_DIRS = REAUTH = None
-PROVIDER = SERVER = BRIDGE = None
+ACCOUNT = ATTACHMENTS = ATTACH_DIRS = REAUTH = None
+PROVIDER = SERVER = None
 READ_ONLY = False
 
 
@@ -34,17 +32,15 @@ def use(account: str) -> None:
     MULTI_EMAIL_MCP_READ_ONLY and keeps every tool that changes the mailbox
     from being offered.
     """
-    global ACCOUNT, TOKEN, ATTACHMENTS, ATTACH_DIRS, REAUTH, READ_ONLY
-    global PROVIDER, SERVER, BRIDGE
+    global ACCOUNT, ATTACHMENTS, ATTACH_DIRS, REAUTH, READ_ONLY
+    global PROVIDER, SERVER
     asked = account
     if not re.fullmatch(r"(thunderbird:)?[a-z0-9-]+", account):
         raise ValueError(f"bad account name: {account!r}")
     PROVIDER, _, account = account.rpartition(":")
     PROVIDER = PROVIDER or "gmail"
     SERVER = account if PROVIDER == "thunderbird" else f"gmail-{account}"
-    BRIDGE = os.path.join(HOME, "thunderbird", f"{account}.json")
     ACCOUNT = account
-    TOKEN = os.path.join(HOME, "tokens", f"{account}.json")
     ATTACHMENTS = os.path.expanduser(
         f"~/.cache/multi-email-mcp/{account}/attachments"
     )

@@ -142,7 +142,7 @@ async def test_arguments_outside_limits_are_rejected():
 
 @pytest.mark.anyio
 async def test_expired_sign_in_tells_the_agent_what_to_run(monkeypatch):
-    monkeypatch.setattr(config, "TOKEN", "/nonexistent/token.json")
+    monkeypatch.setattr(config, "HOME", "/nonexistent")
     with pytest.raises(ToolError, match="multi-email-mcp test auth") as error:
         await server.build().call_tool("get_profile", {})
     assert not isinstance(error.value, UnexpectedToolError)

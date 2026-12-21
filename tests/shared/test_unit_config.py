@@ -9,7 +9,6 @@ from multi_email_mcp.shared import config
 def test_use_derives_paths_from_the_account_name():
     config.use("dad-gmail")
     assert config.ACCOUNT == "dad-gmail"
-    assert config.TOKEN.endswith("/multi-email-mcp/tokens/dad-gmail.json")
     assert config.ATTACHMENTS.endswith("/multi-email-mcp/dad-gmail/attachments")
     assert "multi-email-mcp dad-gmail auth" in config.REAUTH
 
@@ -20,7 +19,6 @@ def test_thunderbird_prefix_picks_the_provider_and_the_server_name():
     config.use("thunderbird:yahoo-dad")
     assert (config.PROVIDER, config.SERVER) == ("thunderbird", "yahoo-dad")
     assert config.ACCOUNT == "yahoo-dad"
-    assert config.BRIDGE.endswith("/multi-email-mcp/thunderbird/yahoo-dad.json")
     assert "multi-email-mcp thunderbird:yahoo-dad auth" in config.REAUTH
 
 

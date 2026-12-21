@@ -2,6 +2,7 @@
 
 import json
 import os
+import socket
 import threading
 import urllib.error
 import urllib.request
@@ -26,11 +27,12 @@ def post(port, path, body):
 def found(tmp_path, monkeypatch):
     """A link file on a free port, and the listener stopped afterwards."""
     config.use("thunderbird:test")
-    monkeypatch.setattr(config, "BRIDGE", str(tmp_path / "test.json"))
+    monkeypatch.setattr(config, "HOME", str(tmp_path))
     monkeypatch.setattr("builtins.input", lambda prompt: "me@x.test")
     monkeypatch.setattr(link, "_server", None)
+    monkeypatch.setattr(link, "STEP", 0.05)
     link.sign_in()
-    yield json.loads((tmp_path / "test.json").read_text())
+    yield json.loads((tmp_path / "thunderbird" / "test.json").read_text())
     if link._server is not None:
         link._server.shutdown()
         link._server.server_close()
@@ -48,9 +50,10 @@ def addon(found, answer):
 
 
 def test_sign_in_writes_private_files_and_a_complete_addon(found, tmp_path):
+    folder = tmp_path / "thunderbird"
     for name in ("test.json", "test.xpi"):
-        assert os.stat(tmp_path / name).st_mode & 0o777 == 0o600
-    with zipfile.ZipFile(tmp_path / "test.xpi") as packed:
+        assert os.stat(folder / name).st_mode & 0o777 == 0o600
+    with zipfile.ZipFile(folder / "test.xpi") as packed:
         assert set(packed.namelist()) == {
             "manifest.json",
             "background.js",
@@ -95,12 +98,64 @@ def test_a_job_nobody_takes_is_withdrawn(found, monkeypatch):
 
 
 def test_a_link_file_others_can_read_is_refused(found):
-    os.chmod(config.BRIDGE, 0o644)
+    os.chmod(link.path(), 0o644)
     with pytest.raises(ToolError, match="only by you"):
         link.settings()
 
 
 def test_a_missing_link_file_says_what_to_run(found):
-    os.remove(config.BRIDGE)
+    os.remove(link.path())
     with pytest.raises(ToolError, match="thunderbird:test auth"):
         link.settings()
+
+
+def test_a_job_is_not_given_to_an_addon_that_hung_up(found):
+    link.listen()
+    left = socket.create_connection(("127.0.0.1", found["port"]))
+    body = json.dumps({"token": found["token"]}).encode()
+    head = f"POST /next HTTP/1.1\r\nContent-Length: {len(body)}\r\n\r\n"
+    left.sendall(head.encode() + body)
+    left.close()
+    addon(found, lambda job: {"result": "answered"})
+    assert link.call("profile") == "answered"
+
+
+def test_a_second_copy_passes_its_commands_to_the_first(found, monkeypatch):
+    link.listen()
+    owner = link._server
+    monkeypatch.setattr(link, "_server", None)
+    addon(found, lambda job: {"error": "No such message"})
+    with pytest.raises(ToolError, match="could not do this: No such message"):
+        link.call("message", id="x")
+    addon(found, lambda job: {"result": job["command"]})
+    assert link.call("profile") == "profile"
+    assert link._server is None
+    monkeypatch.setattr(link, "_server", owner)
+
+
+def test_a_port_held_by_another_program_is_reported(found, monkeypatch):
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", found["port"]))
+        other.listen()
+        monkeypatch.setattr(link, "PICKUP", 0.2)
+        monkeypatch.setattr(link, "ANSWER", 0.2)
+        with pytest.raises(ToolError, match="not this server"):
+            link.call("profile")
+
+
+def test_sign_in_without_an_address_writes_nothing(tmp_path, monkeypatch):
+    config.use("thunderbird:test")
+    monkeypatch.setattr(config, "HOME", str(tmp_path))
+    monkeypatch.setattr("builtins.input", lambda prompt: "  ")
+    with pytest.raises(SystemExit):
+        link.sign_in()
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("length", ["-1", "abc", str(link.LIMIT + 1)])
+def test_a_bad_length_is_refused(found, length):
+    link.listen()
+    with socket.create_connection(("127.0.0.1", found["port"])) as raw:
+        head = f"POST /next HTTP/1.1\r\nContent-Length: {length}\r\n\r\n"
+        raw.sendall(head.encode())
+        assert raw.recv(64).startswith(b"HTTP/1.0 400")
