@@ -58,3 +58,8 @@ class Mail(MailSummary):
     raw: str = Field(
         default="", description="RFC 822 source, filled when format is raw"
     )
+
+
+class Moved(BaseModel):
+    folder: str = Field(description="Where the messages are now")
+    ids: list[str] = Field(description="Their new ids, in the order given")

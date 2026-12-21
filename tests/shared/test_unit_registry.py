@@ -43,9 +43,16 @@ def test_only_these_tools_count_as_read_only():
     assert names("read") == READ
 
 
-def test_thunderbird_tools_are_all_read_only():
+def test_thunderbird_tools_read_or_change_and_none_is_permanent():
     assert names("read", "thunderbird") == THUNDERBIRD
-    assert len(registry.tools("thunderbird")) == len(THUNDERBIRD)
+    assert names("change", "thunderbird") == {
+        "move_messages",
+        "trash_messages",
+        "mark_messages",
+        "create_folder",
+        "rename_folder",
+    }
+    assert names("permanent", "thunderbird") == set()
 
 
 def test_sending_and_deleting_are_marked_permanent():

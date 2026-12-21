@@ -84,11 +84,21 @@ def test_read_only_server_offers_nothing_that_changes_the_mailbox():
     assert all(t["annotations"]["readOnlyHint"] for t in tools)
 
 
-def test_thunderbird_server_starts_without_a_link_and_only_reads():
-    hello, tools = start_and_list_tools("thunderbird:smoke")
+def test_thunderbird_server_starts_without_a_link():
+    hello, tools = start_and_list_tools(
+        "thunderbird:smoke", MULTI_EMAIL_MCP_READ_ONLY=""
+    )
     assert hello["serverInfo"]["name"] == "smoke"
     names = {fn.__name__ for fn in registry.tools("thunderbird")}
     assert {t["name"] for t in tools} == names
+
+
+def test_read_only_thunderbird_server_cannot_file_mail():
+    _, tools = start_and_list_tools(
+        "thunderbird:smoke", MULTI_EMAIL_MCP_READ_ONLY="1"
+    )
+    names = {t["name"] for t in tools}
+    assert "search_messages" in names and len(names) == 5
     assert all(t["annotations"]["readOnlyHint"] for t in tools)
 
 

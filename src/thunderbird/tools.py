@@ -1,4 +1,4 @@
-"""Tools that read a mailbox Thunderbird is signed in to."""
+"""Tools that read and file mail in a mailbox Thunderbird is signed in to."""
 
 import base64
 from datetime import datetime
@@ -9,7 +9,7 @@ from pydantic import Field
 
 from multi_email_mcp.shared import saving
 from multi_email_mcp.shared.models import Attachment, SavedAttachment
-from multi_email_mcp.shared.registry import reads
+from multi_email_mcp.shared.registry import changes, reads
 from multi_email_mcp.shared.text import html_to_text, local_time
 from multi_email_mcp.thunderbird import link
 from multi_email_mcp.thunderbird.models import (
@@ -18,7 +18,10 @@ from multi_email_mcp.thunderbird.models import (
     MailboxProfile,
     MailSearch,
     MailSummary,
+    Moved,
 )
+
+Ids = Annotated[list[str], Field(min_length=1, max_length=50)]
 
 
 def _when(value, name):
@@ -63,16 +66,7 @@ def list_folders() -> list[Folder]:
 
     A message lives in one folder. path is what search_messages takes.
     """
-    return [
-        Folder(
-            path=f["path"],
-            name=f["name"],
-            role=", ".join(f.get("roles", [])),
-            total=f.get("total", 0),
-            unread=f.get("unread", 0),
-        )
-        for f in link.call("folders")
-    ]
+    return [_folder(f) for f in link.call("folders")]
 
 
 @reads
@@ -192,3 +186,80 @@ def download_attachment(
     return SavedAttachment(
         path=path, size=len(raw), mime_type=part.get("mime_type", "")
     )
+
+
+def _folder(f):
+    return Folder(
+        path=f["path"],
+        name=f["name"],
+        role=", ".join(f.get("roles", [])),
+        total=f.get("total", 0),
+        unread=f.get("unread", 0),
+    )
+
+
+def _name(name):
+    """A folder name that cannot be read as a path."""
+    name = name.strip()
+    if not name or "/" in name:
+        raise ToolError("A folder name must not be empty or contain a slash.")
+    return name
+
+
+@changes
+def move_messages(message_ids: Ids, folder: str) -> Moved:
+    """Move up to 50 messages into a folder.
+
+    folder is a path from list_folders. A moved message gets a new id,
+    returned here; moving it back undoes this. If any id cannot be found,
+    nothing is moved.
+    """
+    return Moved(**link.call("move", ids=message_ids, folder=folder))
+
+
+@changes
+def trash_messages(message_ids: Ids) -> Moved:
+    """Move up to 50 messages to Trash.
+
+    Nothing is deleted for good here: move_messages takes them back out
+    until the mail provider empties Trash. If any id cannot be found,
+    nothing is moved.
+    """
+    return Moved(**link.call("trash", ids=message_ids))
+
+
+@changes
+def mark_messages(
+    message_ids: Ids,
+    read: bool | None = None,
+    flagged: bool | None = None,
+) -> list[MailSummary]:
+    """Mark up to 50 messages read or unread, flagged or unflagged.
+
+    Only the states given change. Returns the messages as they are now.
+    """
+    if read is None and flagged is None:
+        raise ToolError("Give read, flagged or both.")
+    marked = link.call("mark", ids=message_ids, read=read, flagged=flagged)
+    return [MailSummary(**_summary(m)) for m in marked]
+
+
+@changes
+def create_folder(name: str, parent: str = "") -> Folder:
+    """Create a folder, at the top level or inside parent.
+
+    parent is a path from list_folders. This server cannot delete a
+    folder, so an unwanted one has to be removed by hand.
+    """
+    made = link.call("create_folder", name=_name(name), parent=parent)
+    return _folder(made)
+
+
+@changes
+def rename_folder(folder: str, name: str) -> Folder:
+    """Rename a folder, keeping its messages and its place.
+
+    folder is a path from list_folders and name the new last part of it.
+    The built-in folders, such as the inbox and Trash, keep their names.
+    """
+    return _folder(link.call("rename_folder", folder=folder, name=_name(name)))

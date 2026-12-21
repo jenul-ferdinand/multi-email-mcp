@@ -5,6 +5,8 @@ import base64
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
+from multi_email_mcp import server
+from multi_email_mcp.shared import config
 from multi_email_mcp.thunderbird import link, tools
 
 HEADER = {
@@ -109,3 +111,58 @@ def test_list_folders_and_profile_shape_the_answers(addon):
     folder = tools.list_folders()[0]
     assert (folder.role, folder.total, folder.unread) == ("inbox", 9, 2)
     assert tools.get_profile().email_address == "me@x.test"
+
+
+def test_move_and_trash_pass_the_ids_on_and_return_the_new_ones(addon):
+    moved = {"folder": "/Bills", "ids": ["<a1@x.test> /Bills"]}
+    addon.answers += [moved, {**moved, "folder": "/Trash"}]
+    done = tools.move_messages([HEADER["id"]], "/Bills")
+    assert done.folder == "/Bills" and done.ids == moved["ids"]
+    assert tools.trash_messages([HEADER["id"]]).folder == "/Trash"
+    assert addon.calls == [
+        ("move", {"ids": [HEADER["id"]], "folder": "/Bills"}),
+        ("trash", {"ids": [HEADER["id"]]}),
+    ]
+
+
+def test_mark_needs_a_state_and_returns_the_messages(addon):
+    with pytest.raises(ToolError, match="read, flagged or both"):
+        tools.mark_messages([HEADER["id"]])
+    assert addon.calls == []
+    addon.answers.append([{**HEADER, "read": False}])
+    marked = tools.mark_messages([HEADER["id"]], read=False)
+    assert marked[0].read is False
+    assert addon.calls[0][1] == {
+        "ids": [HEADER["id"]],
+        "read": False,
+        "flagged": None,
+    }
+
+
+@pytest.mark.parametrize("name", ["", "  ", "a/b"])
+def test_folder_names_that_read_as_paths_are_refused(addon, name):
+    with pytest.raises(ToolError, match="must not be empty"):
+        tools.create_folder(name)
+    with pytest.raises(ToolError, match="must not be empty"):
+        tools.rename_folder("/Bills", name)
+    assert addon.calls == []
+
+
+def test_create_and_rename_folder_return_the_folder(addon):
+    made = {"path": "/Bills/2026", "name": "2026", "total": 0, "unread": 0}
+    addon.answers += [made, {**made, "path": "/Bills/Old", "name": "Old"}]
+    assert tools.create_folder(" 2026 ", parent="/Bills").path == "/Bills/2026"
+    assert tools.rename_folder("/Bills/2026", "Old").name == "Old"
+    assert addon.calls[0] == (
+        "create_folder",
+        {"name": "2026", "parent": "/Bills"},
+    )
+
+
+@pytest.mark.anyio
+async def test_more_than_fifty_messages_in_one_call_are_refused():
+    config.use("thunderbird:test")
+    with pytest.raises(ToolError, match="message_ids"):
+        await server.build().call_tool(
+            "trash_messages", {"message_ids": ["x"] * 51}
+        )

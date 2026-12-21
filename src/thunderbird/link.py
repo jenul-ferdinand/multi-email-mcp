@@ -70,7 +70,7 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             data = json.loads(self.rfile.read(int(length)))
             given = str(data.get("token", "")).encode()
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, OSError):
             return self._reply(400)
         if not hmac.compare_digest(given, _token):
             return self._reply(403)
@@ -116,10 +116,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _reply(self, status, body=None):
         raw = b"" if body is None else json.dumps(body).encode()
-        self.send_response(status)
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+        except OSError:
+            self.close_connection = True
 
     def log_message(self, format, *args):
         pass

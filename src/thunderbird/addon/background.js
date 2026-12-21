@@ -82,6 +82,37 @@ function texts(part, plain, html) {
   }
 }
 
+async function described(f) {
+  const info = await browser.folders.getFolderInfo(f.id);
+  return {
+    path: f.path,
+    name: f.name,
+    roles: f.specialUse || [],
+    total: info.totalMessageCount || 0,
+    unread: info.unreadMessageCount || 0,
+  };
+}
+
+async function headers(ids) {
+  const out = [];
+  for (const id of ids) {
+    out.push(await find(id));
+  }
+  return out;
+}
+
+async function moveTo(ids, where) {
+  const found = await headers(ids);
+  await browser.messages.move(
+    found.map((h) => h.id),
+    where.id
+  );
+  return {
+    folder: where.path,
+    ids: found.map((h) => `${h.headerMessageId} ${where.path}`),
+  };
+}
+
 const commands = {
   async profile() {
     const a = await account();
@@ -94,16 +125,51 @@ const commands = {
   async folders() {
     const out = [];
     for (const f of await folders(await account())) {
-      const info = await browser.folders.getFolderInfo(f.id);
-      out.push({
-        path: f.path,
-        name: f.name,
-        roles: f.specialUse || [],
-        total: info.totalMessageCount || 0,
-        unread: info.unreadMessageCount || 0,
-      });
+      out.push(await described(f));
     }
     return out;
+  },
+
+  async move(args) {
+    return moveTo(args.ids, await folder(await account(), args.folder));
+  },
+
+  async trash(args) {
+    const all = await folders(await account());
+    const where = all.find((f) => (f.specialUse || []).includes("trash"));
+    if (!where) {
+      throw new Error("This mailbox has no Trash folder.");
+    }
+    return moveTo(args.ids, where);
+  },
+
+  async mark(args) {
+    const change = {};
+    for (const key of ["read", "flagged"]) {
+      if (typeof args[key] === "boolean") {
+        change[key] = args[key];
+      }
+    }
+    for (const h of await headers(args.ids)) {
+      await browser.messages.update(h.id, change);
+    }
+    return (await headers(args.ids)).map(summary);
+  },
+
+  async create_folder(args) {
+    const a = await account();
+    const parent = args.parent
+      ? (await folder(a, args.parent)).id
+      : a.rootFolder.id;
+    return described(await browser.folders.create(parent, args.name));
+  },
+
+  async rename_folder(args) {
+    const old = await folder(await account(), args.folder);
+    if ((old.specialUse || []).length) {
+      throw new Error(`${old.path} is a built-in folder and keeps its name.`);
+    }
+    return described(await browser.folders.rename(old.id, args.name));
   },
 
   async search(args) {
