@@ -52,7 +52,7 @@ To remove an account, delete its token file and run `claude mcp remove` for its 
 
 ## Development
 
-Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Each provider is a folder in `src/` (`gmail/`, `thunderbird/`) that imports only from `shared/`, never from another provider, and the server loads only the one it was started for. `tests/` mirrors those folders. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned data, `test_smoke_*` for starting the real command. The add-on's own script is only run by `tests/thunderbird/test_smoke_live.py`, which is skipped unless you set `MULTI_EMAIL_MCP_LIVE=thunderbird:<account>` with Thunderbird open. After adding a file to `src/`, or deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`.
+Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Each provider is a folder in `src/` (`gmail/`, `thunderbird/`) that imports only from `shared/`, never from another provider, and the server loads only the one it was started for. `tests/` mirrors those folders. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned data, `test_smoke_*` for starting the real command. The add-on's own script is only run by `tests/thunderbird/test_smoke_live.py`, which is skipped unless you set `MULTI_EMAIL_MCP_LIVE=thunderbird:<account>` with Thunderbird open. `test_smoke_live_changes.py` also needs `MULTI_EMAIL_MCP_LIVE_CHANGES=1`: it moves one inbox message through every changing tool and puts it back. After adding a file to `src/`, or deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`.
 
 ## Tools
 
@@ -107,10 +107,10 @@ Some providers, Yahoo among them, give no API and may not offer an app password.
 | `download_attachment` | Saves one attachment to disk and returns the path |
 | `move_messages`, `trash_messages` | Move up to 50 messages into a folder, or to Trash |
 | `mark_messages` | Mark up to 50 messages read or unread, flagged or unflagged |
-| `move_matching`, `mark_matching` | Do the same to every message a search matches, up to 1,000, and only if the count is the one you expect |
+| `move_matching`, `mark_matching` | Do the same to every message a search matches, and only if the count is the one you expect |
 | `create_folder`, `rename_folder` | Create a folder, or rename one of your own |
 
-The last four rows change the mailbox and are hidden in read-only mode. A folder can't be deleted from here.
+The last four rows change the mailbox and are hidden in read-only mode. A folder can't be deleted from here. Mail moved to Trash is removed for good by the provider after a while, on Yahoo about 7 days, so for a clean-up move it to a holding folder and empty that yourself.
 
 There are no threads and no labels here: each result is one message, and a message lives in one folder. A search that matches more than 20,000 messages says so with `capped`; narrow it with a folder or dates.
 
