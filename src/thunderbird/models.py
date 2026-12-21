@@ -63,3 +63,23 @@ class Mail(MailSummary):
 class Moved(BaseModel):
     folder: str = Field(description="Where the messages are now")
     ids: list[str] = Field(description="Their new ids, in the order given")
+
+
+class Filter(BaseModel):
+    """Which messages to act on. Every field given must match."""
+
+    folder: str = Field(default="", description="A path from list_folders")
+    sender: str = ""
+    recipient: str = ""
+    subject: str = ""
+    body: str = ""
+    since: str = Field(default="", description="A date such as 2026-01-31")
+    before: str = Field(default="", description="A date such as 2026-01-31")
+    unread: bool | None = None
+    flagged: bool | None = None
+    has_attachment: bool | None = None
+
+
+class Changed(BaseModel):
+    count: int = Field(description="How many messages were changed")
+    folder: str = Field(default="", description="Where they are now, if moved")

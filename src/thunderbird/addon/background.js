@@ -113,6 +113,64 @@ async function moveTo(ids, where) {
   };
 }
 
+async function matching(args) {
+  const a = await account();
+  const query = { accountId: a.id };
+  if (args.folder) {
+    query.folderId = (await folder(a, args.folder)).id;
+  }
+  for (const key of ["author", "recipients", "subject", "body"]) {
+    if (args[key]) {
+      query[key] = args[key];
+    }
+  }
+  for (const key of ["unread", "flagged", "attachment"]) {
+    if (typeof args[key] === "boolean") {
+      query[key] = args[key];
+    }
+  }
+  if (args.since) {
+    query.fromDate = new Date(args.since);
+  }
+  if (args.before) {
+    query.toDate = new Date(args.before);
+  }
+  // shortcut: past CAP matches the newest may be missing, as the API
+  // promises no order; page by date range if that ever bites.
+  let page = await browser.messages.query(query);
+  let all = page.messages;
+  while (page.id && all.length < CAP) {
+    page = await browser.messages.continueList(page.id);
+    all = all.concat(page.messages);
+  }
+  if (page.id) {
+    await browser.messages.abortList(page.id);
+  }
+  all.sort((x, y) => y.date - x.date);
+  return { all, capped: Boolean(page.id) };
+}
+
+async function expected(args) {
+  const { all, capped } = await matching(args);
+  if (capped || all.length !== args.expected) {
+    const found = capped ? `more than ${CAP}` : all.length;
+    throw new Error(
+      `${found} messages match, not ${args.expected}. Nothing was changed.`
+    );
+  }
+  return all;
+}
+
+function marks(args) {
+  const change = {};
+  for (const key of ["read", "flagged"]) {
+    if (typeof args[key] === "boolean") {
+      change[key] = args[key];
+    }
+  }
+  return change;
+}
+
 const commands = {
   async profile() {
     const a = await account();
@@ -144,12 +202,7 @@ const commands = {
   },
 
   async mark(args) {
-    const change = {};
-    for (const key of ["read", "flagged"]) {
-      if (typeof args[key] === "boolean") {
-        change[key] = args[key];
-      }
-    }
+    const change = marks(args);
     for (const h of await headers(args.ids)) {
       await browser.messages.update(h.id, change);
     }
@@ -173,44 +226,35 @@ const commands = {
   },
 
   async search(args) {
-    const a = await account();
-    const query = { accountId: a.id };
-    if (args.folder) {
-      query.folderId = (await folder(a, args.folder)).id;
-    }
-    for (const key of ["author", "recipients", "subject", "body"]) {
-      if (args[key]) {
-        query[key] = args[key];
-      }
-    }
-    for (const key of ["unread", "flagged", "attachment"]) {
-      if (typeof args[key] === "boolean") {
-        query[key] = args[key];
-      }
-    }
-    if (args.since) {
-      query.fromDate = new Date(args.since);
-    }
-    if (args.before) {
-      query.toDate = new Date(args.before);
-    }
-    let page = await browser.messages.query(query);
-    let all = page.messages;
-    while (page.id && all.length < CAP) {
-      page = await browser.messages.continueList(page.id);
-      all = all.concat(page.messages);
-    }
-    if (page.id) {
-      await browser.messages.abortList(page.id);
-    }
-    all.sort((x, y) => y.date - x.date);
+    const { all, capped } = await matching(args);
     return {
       total: all.length,
-      capped: Boolean(page.id),
+      capped,
       messages: all
         .slice(args.offset, args.offset + args.max_results)
         .map(summary),
     };
+  },
+
+  async move_matching(args) {
+    const where = await folder(await account(), args.to);
+    const all = await expected(args);
+    for (let i = 0; i < all.length; i += 200) {
+      await browser.messages.move(
+        all.slice(i, i + 200).map((h) => h.id),
+        where.id
+      );
+    }
+    return { count: all.length, folder: where.path };
+  },
+
+  async mark_matching(args) {
+    const change = marks({ read: args.set_read, flagged: args.set_flagged });
+    const all = await expected(args);
+    for (const h of all) {
+      await browser.messages.update(h.id, change);
+    }
+    return { count: all.length };
   },
 
   async message(args) {

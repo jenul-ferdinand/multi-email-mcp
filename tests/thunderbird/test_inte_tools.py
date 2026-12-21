@@ -8,6 +8,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from multi_email_mcp import server
 from multi_email_mcp.shared import config
 from multi_email_mcp.thunderbird import link, tools
+from multi_email_mcp.thunderbird.models import Filter
 
 HEADER = {
     "id": "<a1@x.test> /INBOX",
@@ -165,4 +166,37 @@ async def test_more_than_fifty_messages_in_one_call_are_refused():
     with pytest.raises(ToolError, match="message_ids"):
         await server.build().call_tool(
             "trash_messages", {"message_ids": ["x"] * 51}
+        )
+
+
+def test_bulk_tools_pass_the_filter_and_the_expected_count(addon):
+    addon.answers += [{"count": 240, "folder": "/Trash"}, {"count": 240}]
+    where = Filter(folder="/INBOX", sender="ebay", before="2024-01-01")
+    assert tools.move_matching(where, "/Trash", 240).count == 240
+    assert tools.mark_matching(where, 240, read=True).folder == ""
+    command, args = addon.calls[0]
+    assert command == "move_matching" and args["to"] == "/Trash"
+    assert (args["folder"], args["author"]) == ("/INBOX", "ebay")
+    assert args["expected"] == 240 and isinstance(args["before"], int)
+    marking = addon.calls[1][1]
+    assert marking["set_read"] is True and marking["flagged"] is None
+
+
+def test_bulk_tools_refuse_a_filter_that_matches_everything(addon):
+    with pytest.raises(ToolError, match="at least one field"):
+        tools.move_matching(Filter(), "/Trash", 5)
+    with pytest.raises(ToolError, match="at least one field"):
+        tools.mark_matching(Filter(), 5, read=True)
+    with pytest.raises(ToolError, match="read, flagged or both"):
+        tools.mark_matching(Filter(folder="/INBOX"), 5)
+    assert addon.calls == []
+
+
+@pytest.mark.anyio
+async def test_a_bulk_move_of_more_than_a_thousand_is_refused():
+    config.use("thunderbird:test")
+    asked = {"where": {"folder": "/INBOX"}, "folder": "/Trash"}
+    with pytest.raises(ToolError, match="expected"):
+        await server.build().call_tool(
+            "move_matching", {**asked, "expected": 1001}
         )

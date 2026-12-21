@@ -51,6 +51,8 @@ def test_thunderbird_tools_read_or_change_and_none_is_permanent():
         "mark_messages",
         "create_folder",
         "rename_folder",
+        "move_matching",
+        "mark_matching",
     }
     assert names("permanent", "thunderbird") == set()
 
