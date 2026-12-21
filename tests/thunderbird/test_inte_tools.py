@@ -7,7 +7,13 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from multi_email_mcp import server
 from multi_email_mcp.shared import config
-from multi_email_mcp.thunderbird import link, tools
+from multi_email_mcp.thunderbird import (
+    link,
+    tools_account,
+    tools_attachments,
+    tools_folders,
+    tools_messages,
+)
 from multi_email_mcp.thunderbird.models import Filter
 
 HEADER = {
@@ -47,7 +53,7 @@ def addon(monkeypatch):
 
 def test_search_passes_fields_on_and_pages(addon):
     addon.answers.append({"total": 3, "capped": False, "messages": [HEADER]})
-    found = tools.search_messages(
+    found = tools_messages.search_messages(
         folder="/INBOX", sender="rates", since="2026-01-31", max_results=1
     )
     command, args = addon.calls[0]
@@ -60,19 +66,19 @@ def test_search_passes_fields_on_and_pages(addon):
 
 def test_search_rejects_a_date_it_cannot_read(addon):
     with pytest.raises(ToolError, match="since must look like"):
-        tools.search_messages(since="last week")
+        tools_messages.search_messages(since="last week")
     assert addon.calls == []
 
 
 def test_get_message_falls_back_to_html_and_cuts_long_bodies(addon):
     html = "<p>Pay by <a href='https://x.test/pay'>Friday</a></p>"
     addon.answers.append({**HEADER, "plain": " ", "html": html})
-    message = tools.get_message(HEADER["id"])
+    message = tools_messages.get_message(HEADER["id"])
     assert message.body == "Pay by Friday ( https://x.test/pay )"
     assert message.html_body == "" and not message.truncated
 
     addon.answers.append({**HEADER, "plain": "x" * 50, "attachments": [PART]})
-    message = tools.get_message(HEADER["id"], 10)
+    message = tools_messages.get_message(HEADER["id"], 10)
     assert message.body == "x" * 10 and message.truncated
     assert message.attachments[0].index == 0
 
@@ -80,14 +86,14 @@ def test_get_message_falls_back_to_html_and_cuts_long_bodies(addon):
 def test_get_message_raw_returns_the_source_as_text(addon):
     source = "Subject: caf\u00e9\r\n\r\nhi".encode().decode("latin-1")
     addon.answers.append({**HEADER, "raw": source})
-    message = tools.get_message(HEADER["id"], format="raw")
+    message = tools_messages.get_message(HEADER["id"], format="raw")
     assert message.raw == "Subject: caf\u00e9\r\n\r\nhi" and message.body == ""
 
 
 def test_download_keeps_a_hostile_filename_inside_the_folder(addon, outbox):
     data = {"data": base64.b64encode(b"pdf").decode()}
     addon.answers += [{**HEADER, "attachments": [PART]}, data]
-    saved = tools.download_attachment(
+    saved = tools_attachments.download_attachment(
         HEADER["id"], index=0, save_dir=str(outbox / "saved")
     )
     assert saved.path == str(outbox / "saved" / "rates.pdf")
@@ -95,13 +101,15 @@ def test_download_keeps_a_hostile_filename_inside_the_folder(addon, outbox):
 
     addon.answers += [{**HEADER, "attachments": [PART]}, data]
     with pytest.raises(ToolError, match="outside the folders"):
-        tools.download_attachment(HEADER["id"], index=0, save_dir="/etc")
+        tools_attachments.download_attachment(
+            HEADER["id"], index=0, save_dir="/etc"
+        )
 
 
 def test_download_names_the_choices_when_none_matches(addon):
     addon.answers.append({**HEADER, "attachments": [PART]})
     with pytest.raises(ToolError, match="0: ../../rates.pdf"):
-        tools.download_attachment(HEADER["id"], filename="x.pdf")
+        tools_attachments.download_attachment(HEADER["id"], filename="x.pdf")
 
 
 def test_list_folders_and_profile_shape_the_answers(addon):
@@ -110,17 +118,17 @@ def test_list_folders_and_profile_shape_the_answers(addon):
         [{**inbox, "total": 9, "unread": 2}],
         {"address": "me@x.test", "folders": 1},
     ]
-    folder = tools.list_folders()[0]
+    folder = tools_folders.list_folders()[0]
     assert (folder.role, folder.total, folder.unread) == ("inbox", 9, 2)
-    assert tools.get_profile().email_address == "me@x.test"
+    assert tools_account.get_profile().email_address == "me@x.test"
 
 
 def test_move_and_trash_pass_the_ids_on_and_return_the_new_ones(addon):
     moved = {"folder": "/Bills", "ids": ["<a1@x.test> /Bills"]}
     addon.answers += [moved, {**moved, "folder": "/Trash"}]
-    done = tools.move_messages([HEADER["id"]], "/Bills")
+    done = tools_messages.move_messages([HEADER["id"]], "/Bills")
     assert done.folder == "/Bills" and done.ids == moved["ids"]
-    assert tools.trash_messages([HEADER["id"]]).folder == "/Trash"
+    assert tools_messages.trash_messages([HEADER["id"]]).folder == "/Trash"
     assert addon.calls == [
         ("move", {"ids": [HEADER["id"]], "folder": "/Bills"}),
         ("trash", {"ids": [HEADER["id"]]}),
@@ -129,10 +137,10 @@ def test_move_and_trash_pass_the_ids_on_and_return_the_new_ones(addon):
 
 def test_mark_needs_a_state_and_returns_the_messages(addon):
     with pytest.raises(ToolError, match="read, flagged or both"):
-        tools.mark_messages([HEADER["id"]])
+        tools_messages.mark_messages([HEADER["id"]])
     assert addon.calls == []
     addon.answers.append([{**HEADER, "read": False}])
-    marked = tools.mark_messages([HEADER["id"]], read=False)
+    marked = tools_messages.mark_messages([HEADER["id"]], read=False)
     assert marked[0].read is False
     assert addon.calls[0][1] == {
         "ids": [HEADER["id"]],
@@ -144,17 +152,20 @@ def test_mark_needs_a_state_and_returns_the_messages(addon):
 @pytest.mark.parametrize("name", ["", "  ", "a/b"])
 def test_folder_names_that_read_as_paths_are_refused(addon, name):
     with pytest.raises(ToolError, match="must not be empty"):
-        tools.create_folder(name)
+        tools_folders.create_folder(name)
     with pytest.raises(ToolError, match="must not be empty"):
-        tools.rename_folder("/Bills", name)
+        tools_folders.rename_folder("/Bills", name)
     assert addon.calls == []
 
 
 def test_create_and_rename_folder_return_the_folder(addon):
     made = {"path": "/Bills/2026", "name": "2026", "total": 0, "unread": 0}
     addon.answers += [made, {**made, "path": "/Bills/Old", "name": "Old"}]
-    assert tools.create_folder(" 2026 ", parent="/Bills").path == "/Bills/2026"
-    assert tools.rename_folder("/Bills/2026", "Old").name == "Old"
+    assert (
+        tools_folders.create_folder(" 2026 ", parent="/Bills").path
+        == "/Bills/2026"
+    )
+    assert tools_folders.rename_folder("/Bills/2026", "Old").name == "Old"
     assert addon.calls[0] == (
         "create_folder",
         {"name": "2026", "parent": "/Bills"},
@@ -173,8 +184,8 @@ async def test_more_than_fifty_messages_in_one_call_are_refused():
 def test_bulk_tools_pass_the_filter_and_the_expected_count(addon):
     addon.answers += [{"count": 240, "folder": "/Trash"}, {"count": 240}]
     where = Filter(folder="/INBOX", sender="ebay", before="2024-01-01")
-    assert tools.move_matching(where, "/Trash", 240).count == 240
-    assert tools.mark_matching(where, 240, read=True).folder == ""
+    assert tools_messages.move_matching(where, "/Trash", 240).count == 240
+    assert tools_messages.mark_matching(where, 240, read=True).folder == ""
     command, args = addon.calls[0]
     assert command == "move_matching" and args["to"] == "/Trash"
     assert (args["folder"], args["author"]) == ("/INBOX", "ebay")
@@ -186,11 +197,11 @@ def test_bulk_tools_pass_the_filter_and_the_expected_count(addon):
 
 def test_bulk_tools_refuse_a_filter_that_matches_everything(addon):
     with pytest.raises(ToolError, match="at least one field"):
-        tools.move_matching(Filter(), "/Trash", 5)
+        tools_messages.move_matching(Filter(), "/Trash", 5)
     with pytest.raises(ToolError, match="at least one field"):
-        tools.mark_matching(Filter(), 5, read=True)
+        tools_messages.mark_matching(Filter(), 5, read=True)
     with pytest.raises(ToolError, match="read, flagged or both"):
-        tools.mark_matching(Filter(folder="/INBOX"), 5)
+        tools_messages.mark_matching(Filter(folder="/INBOX"), 5)
     assert addon.calls == []
 
 

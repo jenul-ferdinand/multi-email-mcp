@@ -1,23 +1,19 @@
-"""Tools that read and file mail in a mailbox Thunderbird is signed in to."""
+"""Tools that find, read, move and mark messages."""
 
-import base64
 from datetime import datetime
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from multi_email_mcp.shared import saving
-from multi_email_mcp.shared.models import Attachment, SavedAttachment
+from multi_email_mcp.shared.models import Attachment
 from multi_email_mcp.shared.registry import changes, reads
 from multi_email_mcp.shared.text import html_to_text, local_time
 from multi_email_mcp.thunderbird import link
 from multi_email_mcp.thunderbird.models import (
     Changed,
     Filter,
-    Folder,
     Mail,
-    MailboxProfile,
     MailSearch,
     MailSummary,
     Moved,
@@ -74,25 +70,6 @@ def _summary(m):
         "flagged": m.get("flagged", False),
         "size": m.get("size", 0),
     }
-
-
-@reads
-def get_profile() -> MailboxProfile:
-    """Return the mailbox address and how many folders it has.
-
-    Use it to confirm which account this server reads.
-    """
-    p = link.call("profile")
-    return MailboxProfile(email_address=p["address"], folder_count=p["folders"])
-
-
-@reads
-def list_folders() -> list[Folder]:
-    """List every folder with its path, role and message counts.
-
-    A message lives in one folder. path is what search_messages takes.
-    """
-    return [_folder(f) for f in link.call("folders")]
 
 
 @reads
@@ -181,57 +158,6 @@ def get_message(
     )
 
 
-@reads
-def download_attachment(
-    message_id: str,
-    filename: str = "",
-    index: Annotated[int, Field(ge=-1)] = -1,
-    save_dir: str = "",
-    overwrite: bool = False,
-) -> SavedAttachment:
-    """Save one attachment of a message to disk and return its path.
-
-    Pick the attachment by filename or by the index get_message listed.
-    save_dir defaults to ~/.cache/multi-email-mcp/<account>/attachments and
-    must be that folder or another one this server is allowed to use. An
-    existing file is kept unless overwrite is true.
-    """
-    m = link.call("message", id=message_id, format="metadata")
-    parts = m.get("attachments", [])
-    if index >= 0:
-        chosen = parts[index : index + 1]
-    else:
-        chosen = [p for p in parts if p["filename"] == filename]
-    if len(chosen) != 1:
-        names = [f"{i}: {p['filename']}" for i, p in enumerate(parts)]
-        raise ToolError(f"Attachment not identified. This message has: {names}")
-    part = chosen[0]
-    data = link.call("attachment", id=message_id, part=part["part"])
-    raw = base64.b64decode(data["data"])
-    path = saving.save(part["filename"], raw, save_dir, overwrite)
-    return SavedAttachment(
-        path=path, size=len(raw), mime_type=part.get("mime_type", "")
-    )
-
-
-def _folder(f):
-    return Folder(
-        path=f["path"],
-        name=f["name"],
-        role=", ".join(f.get("roles", [])),
-        total=f.get("total", 0),
-        unread=f.get("unread", 0),
-    )
-
-
-def _name(name):
-    """A folder name that cannot be read as a path."""
-    name = name.strip()
-    if not name or "/" in name:
-        raise ToolError("A folder name must not be empty or contain a slash.")
-    return name
-
-
 @changes
 def move_messages(message_ids: Ids, folder: str) -> Moved:
     """Move up to 50 messages into a folder.
@@ -268,27 +194,6 @@ def mark_messages(
         raise ToolError("Give read, flagged or both.")
     marked = link.call("mark", ids=message_ids, read=read, flagged=flagged)
     return [MailSummary(**_summary(m)) for m in marked]
-
-
-@changes
-def create_folder(name: str, parent: str = "") -> Folder:
-    """Create a folder, at the top level or inside parent.
-
-    parent is a path from list_folders. This server cannot delete a
-    folder, so an unwanted one has to be removed by hand.
-    """
-    made = link.call("create_folder", name=_name(name), parent=parent)
-    return _folder(made)
-
-
-@changes
-def rename_folder(folder: str, name: str) -> Folder:
-    """Rename a folder, keeping its messages and its place.
-
-    folder is a path from list_folders and name the new last part of it.
-    The built-in folders, such as the inbox and Trash, keep their names.
-    """
-    return _folder(link.call("rename_folder", folder=folder, name=_name(name)))
 
 
 @changes
