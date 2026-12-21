@@ -26,6 +26,16 @@ def _mark(kind, doc):
     return register
 
 
+def tools(provider):
+    """The tools of one provider: thunderbird, or gmail for all the rest."""
+    return [
+        fn
+        for fn in TOOLS
+        if fn.__module__.endswith("tools_thunderbird")
+        == (provider == "thunderbird")
+    ]
+
+
 reads = _mark("read", "A tool that leaves the mailbox as it is.")
 changes = _mark("change", "A tool whose change to the mailbox can be undone.")
 permanent = _mark("permanent", "A tool that sends mail or deletes for good.")

@@ -153,3 +153,58 @@ class SentMessage(BaseModel):
     to: str = Field(default="", description="Who it went to, if known")
     cc: str = ""
     view_url: str = Field(default="", description="Opens it in Gmail")
+
+
+class Folder(BaseModel):
+    path: str = Field(description="What search_messages takes as folder")
+    name: str
+    role: str = Field(
+        default="", description="inbox, sent, drafts, trash, junk or archives"
+    )
+    total: int
+    unread: int
+
+
+class MailboxProfile(BaseModel):
+    email_address: str
+    folder_count: int
+
+
+class MailSummary(BaseModel):
+    id: str
+    folder: str
+    subject: str = ""
+    sender: str = ""
+    to: str = ""
+    cc: str = ""
+    date: str = ""
+    read: bool = False
+    flagged: bool = False
+    size: int = 0
+
+
+class MailSearch(BaseModel):
+    messages: list[MailSummary]
+    total: int = Field(description="How many messages matched")
+    capped: bool = Field(
+        default=False,
+        description="True when more matched than were counted: narrow it",
+    )
+    next_offset: int | None = Field(
+        default=None, description="Pass as offset to get the next page"
+    )
+
+
+class Mail(MailSummary):
+    body: str = ""
+    truncated: bool = Field(
+        default=False,
+        description="True when body was cut at max_chars_per_message",
+    )
+    attachments: list[Attachment] = []
+    html_body: str = Field(
+        default="", description="HTML source, filled when format is html"
+    )
+    raw: str = Field(
+        default="", description="RFC 822 source, filled when format is raw"
+    )

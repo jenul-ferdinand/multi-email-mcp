@@ -16,8 +16,21 @@ READ = {
 PERMANENT = {"send_message", "reply", "forward", "delete_draft", "delete_label"}
 
 
-def names(kind):
-    return {fn.__name__ for fn, k in registry.KINDS.items() if k == kind}
+THUNDERBIRD = {
+    "get_profile",
+    "list_folders",
+    "search_messages",
+    "get_message",
+    "download_attachment",
+}
+
+
+def names(kind, provider="gmail"):
+    return {
+        fn.__name__
+        for fn in registry.tools(provider)
+        if registry.KINDS[fn] == kind
+    }
 
 
 def test_every_tool_carries_exactly_one_mark():
@@ -27,6 +40,11 @@ def test_every_tool_carries_exactly_one_mark():
 
 def test_only_these_tools_count_as_read_only():
     assert names("read") == READ
+
+
+def test_thunderbird_tools_are_all_read_only():
+    assert names("read", "thunderbird") == THUNDERBIRD
+    assert len(registry.tools("thunderbird")) == len(THUNDERBIRD)
 
 
 def test_sending_and_deleting_are_marked_permanent():
