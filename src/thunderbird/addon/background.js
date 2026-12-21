@@ -1,6 +1,6 @@
 "use strict";
 
-const CAP = 2000;
+const CAP = 20000;
 const settings = fetch(browser.runtime.getURL("config.json")).then((r) =>
   r.json()
 );
@@ -53,7 +53,7 @@ function summary(h) {
 }
 
 async function find(id) {
-  const cut = id.indexOf(" ");
+  const cut = id.indexOf(" /");
   const a = await account();
   const where = await folder(a, id.slice(cut + 1));
   const page = await browser.messages.query({
@@ -128,8 +128,6 @@ const commands = {
     if (args.before) {
       query.toDate = new Date(args.before);
     }
-    // shortcut: past CAP matches the newest may be missing, as the API
-    // promises no order; page by date range if that ever bites.
     let page = await browser.messages.query(query);
     let all = page.messages;
     while (page.id && all.length < CAP) {
