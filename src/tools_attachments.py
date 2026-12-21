@@ -1,12 +1,11 @@
 """Tools that save attachments to disk."""
 
-import os
 from typing import Annotated
 
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from multi_email_mcp import auth, config, parsing
+from multi_email_mcp import auth, parsing, saving
 from multi_email_mcp.models import (
     SavedAttachment,
 )
@@ -47,22 +46,8 @@ def download_attachment(
         .attachments()
         .get(userId="me", messageId=message_id, id=part["body"]["attachmentId"])
     )["data"]
-    name = os.path.basename(part["filename"].replace("\\", "/")) or "attachment"
-    path = config.allowed(os.path.join(save_dir or config.ATTACHMENTS, name))
-    if path is None:
-        folders = ", ".join(config.ATTACH_DIRS)
-        raise ToolError(
-            f"{save_dir} is outside the folders this server may save to: "
-            f"{folders}"
-        )
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if os.path.exists(path) and not overwrite:
-        raise ToolError(
-            f"{path} already exists. Pass overwrite=true or another save_dir."
-        )
     raw = parsing.b64(data)
-    with open(path, "wb") as f:
-        f.write(raw)
+    path = saving.save(part["filename"], raw, save_dir, overwrite)
     return SavedAttachment(
         path=path, size=len(raw), mime_type=part.get("mimeType", "")
     )
