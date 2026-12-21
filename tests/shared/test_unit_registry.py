@@ -24,6 +24,7 @@ THUNDERBIRD = {
     "list_folders",
     "search_messages",
     "get_message",
+    "get_messages",
     "download_attachment",
 }
 

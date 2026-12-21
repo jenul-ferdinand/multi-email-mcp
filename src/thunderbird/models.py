@@ -58,6 +58,9 @@ class Mail(MailSummary):
     raw: str = Field(
         default="", description="RFC 822 source, filled when format is raw"
     )
+    error: str | None = Field(
+        default=None, description="Set when this message could not be loaded"
+    )
 
 
 class Moved(BaseModel):

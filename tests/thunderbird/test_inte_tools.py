@@ -44,7 +44,10 @@ def addon(monkeypatch):
     def call(command, wait=None, **args):
         calls.append((command, args))
         waits.append(wait)
-        return answers.pop(0)
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     monkeypatch.setattr(link, "call", call)
     call.calls, call.answers, call.waits = calls, answers, waits
@@ -218,3 +221,22 @@ async def test_a_bulk_move_past_the_search_limit_is_refused():
         await server.build().call_tool(
             "move_matching", {**asked, "expected": 20001}
         )
+
+
+def test_get_messages_keeps_order_drops_repeats_and_marks_failures(addon):
+    second = {**HEADER, "id": "<b2@x.test> /INBOX", "plain": "two"}
+    gone = ToolError(f"{link.REFUSED} No such message.")
+    addon.answers += [{**HEADER, "plain": "one"}, gone, second]
+    ids = [HEADER["id"], "<gone@x.test> /INBOX", HEADER["id"], second["id"]]
+    first, missing, last = tools_messages.get_messages(ids, format="text")
+    assert (first.body, last.body) == ("one", "two")
+    assert missing.id == ids[1] and "No such message" in missing.error
+    assert missing.body == "" and first.error is None
+    assert len(addon.calls) == 3
+
+
+def test_get_messages_stops_at_once_when_thunderbird_is_not_there(addon):
+    addon.answers.append(ToolError("Thunderbird is not answering."))
+    with pytest.raises(ToolError, match="not answering"):
+        tools_messages.get_messages([HEADER["id"], "<b2@x.test> /INBOX"])
+    assert len(addon.calls) == 1
