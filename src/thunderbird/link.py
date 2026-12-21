@@ -10,6 +10,7 @@ can hold the port. The others pass their commands to the one that does.
 """
 
 import hmac
+import http.client
 import io
 import json
 import os
@@ -32,6 +33,12 @@ from multi_email_mcp.shared import config
 
 PICKUP = 10
 ANSWER = 120
+LONG = 1800
+MARGIN = 15
+UNFINISHED = (
+    "Thunderbird has not answered yet. If this was a change it "
+    "may still be running: search again before repeating it."
+)
 POLL = 25
 STEP = 1
 LIMIT = 64 * 1024 * 1024
@@ -90,9 +97,12 @@ class _Handler(BaseHTTPRequestHandler):
     def _call(self, data):
         """Run a command another copy of this server passed on."""
         try:
-            return {"result": _run(data.get("command"), data.get("args", {}))}
+            wait = min(float(data.get("wait") or ANSWER), LONG)
+            return {"result": _run(data.get("command"), data["args"], wait)}
         except ToolError as e:
             return {"error": str(e)}
+        except (KeyError, TypeError, ValueError):
+            return {"error": "That was not a command this server knows."}
 
     def _gone(self):
         """True once the add-on has hung up, as when Thunderbird closes."""
@@ -151,7 +161,7 @@ def listen():
         return True
 
 
-def _run(command, args):
+def _run(command, args, wait):
     """Hand one command to the add-on and wait for its answer.
 
     One command runs at a time. A command the add-on never picks up is
@@ -169,15 +179,14 @@ def _run(command, args):
             else:
                 raise ToolError(
                     "Thunderbird is not answering. Open Thunderbird and "
-                    "check that the multi-email-mcp add-on is enabled."
+                    "check that the multi-email-mcp add-on is enabled. If "
+                    "an earlier change is still running, wait for it."
                 )
         while True:
             try:
-                answer = _answers.get(timeout=ANSWER)
+                answer = _answers.get(timeout=wait)
             except queue.Empty:
-                raise ToolError(
-                    "Thunderbird took the request but sent no answer."
-                ) from None
+                raise ToolError(UNFINISHED) from None
             if answer.get("id") == job["id"]:
                 break
         if "error" in answer:
@@ -185,17 +194,31 @@ def _run(command, args):
         return answer.get("result")
 
 
-def _forward(command, args):
-    """Pass one command to the copy of this server that holds the port."""
+def _forward(command, args, wait):
+    """Pass one command to the copy of this server that holds the port.
+
+    It waits a little longer than that copy does, so that copy's own
+    account of a slow answer is the one reported.
+    """
     found = settings()
-    body = {"token": found["token"], "command": command, "args": args}
+    body = {
+        "token": found["token"],
+        "command": command,
+        "args": args,
+        "wait": wait,
+    }
     request = urllib.request.Request(
         f"http://127.0.0.1:{found['port']}/call", data=json.dumps(body).encode()
     )
     try:
-        with urllib.request.urlopen(request, timeout=PICKUP + ANSWER) as reply:
+        patience = PICKUP + wait + MARGIN
+        with urllib.request.urlopen(request, timeout=patience) as reply:
             answer = json.loads(reply.read())
-    except (OSError, ValueError) as e:
+    except TimeoutError:
+        raise ToolError(UNFINISHED) from None
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        if isinstance(getattr(e, "reason", None), TimeoutError):
+            raise ToolError(UNFINISHED) from None
         raise ToolError(
             f"Port {found['port']} is held by something that is not this "
             f"server: {e}"
@@ -205,11 +228,15 @@ def _forward(command, args):
     return answer.get("result")
 
 
-def call(command, **args):
-    """Have the add-on run one command and return its result."""
+def call(command, wait=None, **args):
+    """Have the add-on run one command and return its result.
+
+    wait is how long to give the add-on, for a change to many messages.
+    """
+    wait = ANSWER if wait is None else wait
     if listen():
-        return _run(command, args)
-    return _forward(command, args)
+        return _run(command, args, wait)
+    return _forward(command, args, wait)
 
 
 def _write(path, raw):

@@ -4,6 +4,7 @@ import json
 import os
 import socket
 import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -44,7 +45,10 @@ def addon(found, answer):
     def run():
         _, job = post(found["port"], "/next", {"token": found["token"]})
         reply = {"token": found["token"], "id": job["id"], **answer(job)}
-        post(found["port"], "/done", reply)
+        try:
+            post(found["port"], "/done", reply)
+        except OSError:
+            pass
 
     threading.Thread(target=run, daemon=True).start()
 
@@ -133,14 +137,33 @@ def test_a_second_copy_passes_its_commands_to_the_first(found, monkeypatch):
     monkeypatch.setattr(link, "_server", owner)
 
 
-def test_a_port_held_by_another_program_is_reported(found, monkeypatch):
+def test_a_port_held_by_another_program_is_reported(found):
+    def babble(listener):
+        peer, _ = listener.accept()
+        peer.sendall(b"not http\r\n\r\n")
+        peer.close()
+
     with socket.socket() as other:
         other.bind(("127.0.0.1", found["port"]))
         other.listen()
-        monkeypatch.setattr(link, "PICKUP", 0.2)
-        monkeypatch.setattr(link, "ANSWER", 0.2)
+        threading.Thread(target=babble, args=(other,), daemon=True).start()
         with pytest.raises(ToolError, match="not this server"):
             link.call("profile")
+
+
+def test_a_slow_answer_says_the_change_may_still_be_running(found, monkeypatch):
+    link.listen()
+    monkeypatch.setattr(link, "MARGIN", 1)
+    addon(found, lambda job: time.sleep(0.5) or {"result": "late"})
+    with pytest.raises(ToolError, match="may still be running"):
+        link.call("move_matching", wait=0.1)
+
+    owner = link._server
+    monkeypatch.setattr(link, "_server", None)
+    addon(found, lambda job: time.sleep(0.5) or {"result": "late"})
+    with pytest.raises(ToolError, match="may still be running"):
+        link.call("move_matching", wait=0.1)
+    monkeypatch.setattr(link, "_server", owner)
 
 
 def test_sign_in_without_an_address_writes_nothing(tmp_path, monkeypatch):
