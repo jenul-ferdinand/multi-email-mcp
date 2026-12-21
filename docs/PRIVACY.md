@@ -9,6 +9,7 @@ The Gmail mailboxes you sign in to, through Google's `gmail.modify` permission. 
 ## Where your data goes
 
 - Between your computer and Google's Gmail API, over an encrypted connection.
+- For a mailbox read through Thunderbird, between the server and Thunderbird on your own computer only. Thunderbird itself talks to the mail provider.
 - To the MCP client you run it with, such as Claude Code. Whatever a tool returns, including mail content, is passed to that client and on to its AI provider, under that provider's terms.
 
 It goes nowhere else. There is no analytics, tracking or advertising, and nothing is sold or shared.
