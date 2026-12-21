@@ -63,6 +63,8 @@ Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pyt
 | `download_attachment` | Saves one attachment to disk and returns the path |
 | `list_labels`, `create_label`, `update_label`, `delete_label` | List, create, rename, recolour and delete labels; nested labels get their missing parents |
 | `modify_thread_labels`, `modify_message_labels` | Add or remove labels (archive, mark read, star) on a thread or on one message |
+| `count_matching`, `count_senders` | Count the messages a search matches, exactly, and who sent them |
+| `modify_matching` | Add or remove labels on every message a search matches (trash, archive, mark read), once the count you pass agrees |
 | `trash_thread`, `untrash_thread`, `trash_message`, `untrash_message` | Move to Trash and back |
 | `mark_thread_spam`, `unmark_thread_spam`, `mark_message_spam`, `unmark_message_spam` | Move to spam and back |
 | `create_draft`, `get_draft`, `list_drafts`, `update_draft`, `delete_draft` | Write, read, list, change and delete drafts |
@@ -119,7 +121,7 @@ There are no threads and no labels here: each result is one message, and a messa
 | Search results in one call | 50 threads | 50 messages |
 | Read in one call | 25 threads | 1 message |
 | Change by id in one call | 1 thread or message | 50 messages |
-| Change by search in one call | not offered | 20,000 messages |
+| Change by search in one call | 20,000 messages | 20,000 messages |
 | Matches a search will count | Gmail's own estimate | 20,000 |
 | Files attached to one outgoing message | 25 MB | no sending |
 | Mail kept in Trash | 30 days | set by the provider, about 7 days on Yahoo |
@@ -136,8 +138,8 @@ claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_READ_ONLY=1 -- uvx --from gi
 
 | Group | Tools | In read-only mode |
 | --- | --- | --- |
-| Read | Gmail: `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `list_labels`, `get_draft`, `list_drafts`. Thunderbird: `get_profile`, `list_folders`, `search_messages`, `get_message`, `download_attachment` | Offered |
-| Change, can be undone | Gmail: the label, trash and spam tools, `create_label`, `update_label`, `create_draft`, `update_draft`. Thunderbird: `move_messages`, `trash_messages`, `mark_messages`, `move_matching`, `mark_matching`, `create_folder`, `rename_folder` | Hidden |
+| Read | Gmail: `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `list_labels`, `get_draft`, `list_drafts`, `count_matching`, `count_senders`. Thunderbird: `get_profile`, `list_folders`, `search_messages`, `get_message`, `download_attachment` | Offered |
+| Change, can be undone | Gmail: the label, trash and spam tools, `modify_matching`, `create_label`, `update_label`, `create_draft`, `update_draft`. Thunderbird: `move_messages`, `trash_messages`, `mark_messages`, `move_matching`, `mark_matching`, `create_folder`, `rename_folder` | Hidden |
 | Permanent | Gmail: `send_message`, `reply`, `forward`, `delete_draft`, `delete_label`. Thunderbird: none | Hidden |
 
 Each tool also tells the client which group it is in, through MCP's read-only and destructive hints, so a client can ask before the ones that send or delete.
