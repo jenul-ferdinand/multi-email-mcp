@@ -52,7 +52,7 @@ To remove an account, delete its token file and run `claude mcp remove` for its 
 
 ## Development
 
-Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Each provider is a folder in `src/` (`gmail/`, `thunderbird/`) that imports only from `shared/`, never from another provider, and the server loads only the one it was started for. `tests/` mirrors those folders. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned data, `test_smoke_*` for starting the real command. After adding a file to `src/`, or deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`.
+Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Each provider is a folder in `src/` (`gmail/`, `thunderbird/`) that imports only from `shared/`, never from another provider, and the server loads only the one it was started for. `tests/` mirrors those folders. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned data, `test_smoke_*` for starting the real command. The add-on's own script is only run by `tests/thunderbird/test_smoke_live.py`, which is skipped unless you set `MULTI_EMAIL_MCP_LIVE=thunderbird:<account>` with Thunderbird open. After adding a file to `src/`, or deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`.
 
 ## Tools
 
@@ -106,7 +106,7 @@ Some providers, Yahoo among them, give no API and may not offer an app password.
 | `get_message` | Headers, text body and attachment list of one message, with the same `format` choices as Gmail |
 | `download_attachment` | Saves one attachment to disk and returns the path |
 
-There are no threads and no labels here: each result is one message, and a message lives in one folder. A search that matches more than 2,000 messages says so with `capped`; narrow it with a folder or dates.
+There are no threads and no labels here: each result is one message, and a message lives in one folder. A search that matches more than 20,000 messages says so with `capped`; narrow it with a folder or dates.
 
 ## Read-only mailboxes
 
