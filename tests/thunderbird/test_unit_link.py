@@ -58,6 +58,8 @@ def test_sign_in_writes_private_files_and_a_complete_addon(found, tmp_path):
         }
         manifest = json.loads(packed.read("manifest.json"))
         assert json.loads(packed.read("config.json")) == found
+    gecko = manifest["browser_specific_settings"]["gecko"]
+    assert gecko["id"] == "test@multi-email-mcp"
     assert "messagesMove" not in manifest["permissions"]
     assert "compose" not in manifest["permissions"]
 

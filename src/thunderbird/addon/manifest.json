@@ -1,0 +1,17 @@
+{
+  "manifest_version": 2,
+  "name": "multi-email-mcp",
+  "version": "0.1.0",
+  "description": "Lets the local multi-email-mcp server read mail.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "account@multi-email-mcp",
+      "strict_min_version": "128.0"
+    }
+  },
+  "permissions": ["accountsRead", "messagesRead", "http://127.0.0.1/*"],
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": true
+  }
+}

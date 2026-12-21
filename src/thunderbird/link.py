@@ -144,26 +144,20 @@ def _write(path, raw):
 
 
 def addon(found):
-    """The add-on as the bytes of an .xpi file, with this link built in."""
-    manifest = {
-        "manifest_version": 2,
-        "name": f"multi-email-mcp ({config.ACCOUNT})",
-        "version": "0.1.0",
-        "description": "Lets the local multi-email-mcp server read mail.",
-        "browser_specific_settings": {
-            "gecko": {
-                "id": f"{config.ACCOUNT}@multi-email-mcp",
-                "strict_min_version": "128.0",
-            }
-        },
-        "permissions": ["accountsRead", "messagesRead", "http://127.0.0.1/*"],
-        "background": {"scripts": ["background.js"], "persistent": True},
-    }
-    script = resources.files("multi_email_mcp.thunderbird") / "addon.js"
+    """The add-on as the bytes of an .xpi file, with this link built in.
+
+    The files come from the addon folder. Each account gets its own name
+    and id, so Thunderbird can hold one add-on per mailbox.
+    """
+    source = resources.files("multi_email_mcp.thunderbird") / "addon"
+    manifest = json.loads((source / "manifest.json").read_text())
+    manifest["name"] += f" ({config.ACCOUNT})"
+    gecko = manifest["browser_specific_settings"]["gecko"]
+    gecko["id"] = f"{config.ACCOUNT}@multi-email-mcp"
     packed = io.BytesIO()
     with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.json", json.dumps(manifest, indent=2))
-        z.writestr("background.js", script.read_text())
+        z.writestr("background.js", (source / "background.js").read_text())
         z.writestr("config.json", json.dumps(found))
     return packed.getvalue()
 

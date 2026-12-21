@@ -33,7 +33,7 @@ packages = [
 package-dir = { multi_email_mcp = "src" }
 
 [tool.setuptools.package-data]
-"multi_email_mcp.thunderbird" = ["*.js"]
+"multi_email_mcp.thunderbird" = ["addon/*"]
 
 [dependency-groups]
 dev = ["ruff>=0.17", "pytest>=9"]
