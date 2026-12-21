@@ -20,7 +20,7 @@ Mail is untrusted input. Anyone can send a message that reads like an instructio
 - **Send results name the recipients.** A message's Reply-To can differ from the sender it shows, so the agent can report where a reply went.
 - **Received mail can't be deleted for good.** It goes to Trash, where Gmail keeps it for 30 days. The only permanent actions are sending, deleting a draft and deleting a label.
 - **Text from mail is escaped** before it is placed in an HTML body.
-- **The Thunderbird add-on cannot send or delete for good.** It asks Thunderbird for permission to read messages, move them, mark them and manage folders. It asks for neither the compose permission nor the permanent-delete one, so whatever the server asks of it, mail can only be moved, Trash included. A changing tool takes at most 50 messages per call.
+- **The Thunderbird add-on cannot send or delete for good.** It asks Thunderbird for permission to read messages, move them, mark them and manage folders. It asks for neither the compose permission nor the permanent-delete one, so whatever the server asks of it, mail can only be moved, Trash included. A changing tool takes at most 50 messages by id, or 1,000 by search, and a search-based change runs only when the number of matches is the number the caller expected.
 - **The link to Thunderbird is local and needs a secret.** The server listens on `127.0.0.1` only, and refuses any request without the secret from the account's link file. A web page or another program can't pose as the add-on. The server refuses a link file that other users can read.
 
 ## What it can't do for you

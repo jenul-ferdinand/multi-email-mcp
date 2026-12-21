@@ -107,9 +107,10 @@ Some providers, Yahoo among them, give no API and may not offer an app password.
 | `download_attachment` | Saves one attachment to disk and returns the path |
 | `move_messages`, `trash_messages` | Move up to 50 messages into a folder, or to Trash |
 | `mark_messages` | Mark up to 50 messages read or unread, flagged or unflagged |
+| `move_matching`, `mark_matching` | Do the same to every message a search matches, up to 1,000, and only if the count is the one you expect |
 | `create_folder`, `rename_folder` | Create a folder, or rename one of your own |
 
-The last three rows change the mailbox and are hidden in read-only mode. A folder can't be deleted from here.
+The last four rows change the mailbox and are hidden in read-only mode. A folder can't be deleted from here.
 
 There are no threads and no labels here: each result is one message, and a message lives in one folder. A search that matches more than 20,000 messages says so with `capped`; narrow it with a folder or dates.
 
