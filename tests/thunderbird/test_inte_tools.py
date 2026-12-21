@@ -128,7 +128,10 @@ def test_move_and_trash_pass_the_ids_on_and_return_the_new_ones(addon):
     addon.answers += [moved, {**moved, "folder": "/Trash"}]
     done = tools_messages.move_messages([HEADER["id"]], "/Bills")
     assert done.folder == "/Bills" and done.ids == moved["ids"]
-    assert tools_messages.trash_messages([HEADER["id"]]).folder == "/Trash"
+    assert done.settled is True
+    addon.answers[0]["settled"] = False
+    binned = tools_messages.trash_messages([HEADER["id"]])
+    assert binned.folder == "/Trash" and binned.settled is False
     assert addon.calls == [
         ("move", {"ids": [HEADER["id"]], "folder": "/Bills"}),
         ("trash", {"ids": [HEADER["id"]]}),
@@ -186,6 +189,8 @@ def test_bulk_tools_pass_the_filter_and_the_expected_count(addon):
     where = Filter(folder="/INBOX", sender="ebay", before="2024-01-01")
     assert tools_messages.move_matching(where, "/Trash", 240).count == 240
     assert tools_messages.mark_matching(where, 240, read=True).folder == ""
+    with pytest.raises(ToolError, match="one per call"):
+        tools_messages.mark_matching(where, 240, read=True, flagged=True)
     command, args = addon.calls[0]
     assert command == "move_matching" and args["to"] == "/Trash"
     assert (args["folder"], args["author"]) == ("/INBOX", "ebay")
@@ -200,7 +205,7 @@ def test_bulk_tools_refuse_a_filter_that_matches_everything(addon):
         tools_messages.move_matching(Filter(), "/Trash", 5)
     with pytest.raises(ToolError, match="at least one field"):
         tools_messages.mark_matching(Filter(), 5, read=True)
-    with pytest.raises(ToolError, match="read, flagged or both"):
+    with pytest.raises(ToolError, match="one per call"):
         tools_messages.mark_matching(Filter(folder="/INBOX"), 5)
     assert addon.calls == []
 

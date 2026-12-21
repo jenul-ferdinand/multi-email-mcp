@@ -63,6 +63,10 @@ class Mail(MailSummary):
 class Moved(BaseModel):
     folder: str = Field(description="Where the messages are now")
     ids: list[str] = Field(description="Their new ids, in the order given")
+    settled: bool = Field(
+        default=True,
+        description="False when Thunderbird does not show them there yet",
+    )
 
 
 class Filter(BaseModel):
@@ -83,3 +87,7 @@ class Filter(BaseModel):
 class Changed(BaseModel):
     count: int = Field(description="How many messages were changed")
     folder: str = Field(default="", description="Where they are now, if moved")
+    settled: bool = Field(
+        default=True,
+        description="False when Thunderbird does not show them there yet",
+    )

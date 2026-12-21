@@ -52,4 +52,7 @@ def rename_folder(folder: str, name: str) -> Folder:
     folder is a path from list_folders and name the new last part of it.
     The built-in folders, such as the inbox and Trash, keep their names.
     """
-    return _folder(link.call("rename_folder", folder=folder, name=_name(name)))
+    renamed = link.call(
+        "rename_folder", wait=300, folder=folder, name=_name(name)
+    )
+    return _folder(renamed)

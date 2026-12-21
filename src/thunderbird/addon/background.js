@@ -1,6 +1,7 @@
 "use strict";
 
 const CAP = 20000;
+const NOT_READY = "2153054241";
 const settings = fetch(browser.runtime.getURL("config.json")).then((r) =>
   r.json()
 );
@@ -101,16 +102,99 @@ async function headers(ids) {
   return out;
 }
 
+async function opened(where, work) {
+  const [tab] = await browser.mailTabs.query({});
+  const before = tab && tab.displayedFolder;
+  if (tab) {
+    await browser.mailTabs.update(tab.id, { displayedFolder: where });
+  }
+  try {
+    return await work();
+  } finally {
+    if (before) {
+      await browser.mailTabs.update(tab.id, { displayedFolder: before });
+    }
+  }
+}
+
+async function until(seconds, done) {
+  for (let waited = 0; waited < seconds; waited += 2) {
+    if (await done()) {
+      return true;
+    }
+    await sleep(2000);
+  }
+  return false;
+}
+
+async function holds(where, h) {
+  const page = await browser.messages.query({
+    folderId: where.id,
+    headerMessageId: h.headerMessageId,
+  });
+  if (page.id) {
+    await browser.messages.abortList(page.id);
+  }
+  return page.messages.length > 0;
+}
+
+async function moveSome(some, where) {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      return await browser.messages.move(
+        some.map((h) => h.id),
+        where.id
+      );
+    } catch (e) {
+      if (!String(e.message || e).includes(NOT_READY)) {
+        throw e;
+      }
+      if (tries >= 8) {
+        throw new Error(
+          "The mail provider has not finished creating that folder. " +
+            "Try again in a minute."
+        );
+      }
+      await sleep(15000);
+    }
+  }
+}
+
+async function synced(where, done) {
+  for (let tries = 0; tries < 6; tries += 1) {
+    if (await opened(where, () => until(20, done))) {
+      return true;
+    }
+    await sleep(10000);
+  }
+  return false;
+}
+
+async function carry(found, where) {
+  await each(found, 200, (some) => moveSome(some, where));
+  const last = found[found.length - 1];
+  return synced(where, () => holds(where, last));
+}
+
 async function moveTo(ids, where) {
   const found = await headers(ids);
-  await browser.messages.move(
-    found.map((h) => h.id),
-    where.id
-  );
+  const settled = await carry(found, where);
   return {
     folder: where.path,
     ids: found.map((h) => `${h.headerMessageId} ${where.path}`),
+    settled,
   };
+}
+
+async function mark(found, change) {
+  for (const [i, key] of Object.keys(change).entries()) {
+    if (i) {
+      await sleep(found.length * 800 + 4000);
+    }
+    await each(found, 1, ([h]) =>
+      browser.messages.update(h.id, { [key]: change[key] })
+    );
+  }
 }
 
 async function matching(args) {
@@ -135,8 +219,6 @@ async function matching(args) {
   if (args.before) {
     query.toDate = new Date(args.before);
   }
-  // shortcut: past CAP matches the newest may be missing, as the API
-  // promises no order; page by date range if that ever bites.
   let page = await browser.messages.query(query);
   let all = page.messages;
   while (page.id && all.length < CAP) {
@@ -214,10 +296,7 @@ const commands = {
   },
 
   async mark(args) {
-    const change = marks(args);
-    for (const h of await headers(args.ids)) {
-      await browser.messages.update(h.id, change);
-    }
+    await mark(await headers(args.ids), marks(args));
     return (await headers(args.ids)).map(summary);
   },
 
@@ -233,7 +312,15 @@ const commands = {
     if ((old.specialUse || []).length) {
       throw new Error(`${old.path} is a built-in folder and keeps its name.`);
     }
-    return described(await browser.folders.rename(old.id, args.name));
+    const before = (await browser.folders.getFolderInfo(old.id))
+      .totalMessageCount;
+    const made = await browser.folders.rename(old.id, args.name);
+    await sleep(20000);
+    await synced(made, async () => {
+      const now = await browser.folders.getFolderInfo(made.id);
+      return now.totalMessageCount === before;
+    });
+    return described(made);
   },
 
   async search(args) {
@@ -250,19 +337,14 @@ const commands = {
   async move_matching(args) {
     const where = await folder(await account(), args.to);
     const all = await expected(args);
-    await each(all, 200, (some) =>
-      browser.messages.move(
-        some.map((h) => h.id),
-        where.id
-      )
-    );
-    return { count: all.length, folder: where.path };
+    const settled = await carry(all, where);
+    return { count: all.length, folder: where.path, settled };
   },
 
   async mark_matching(args) {
     const change = marks({ read: args.set_read, flagged: args.set_flagged });
     const all = await expected(args);
-    await each(all, 1, ([h]) => browser.messages.update(h.id, change));
+    await mark(all, change);
     return { count: all.length };
   },
 

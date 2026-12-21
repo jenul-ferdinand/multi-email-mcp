@@ -21,6 +21,7 @@ from multi_email_mcp.thunderbird.models import (
 
 Ids = Annotated[list[str], Field(min_length=1, max_length=50)]
 Expected = Annotated[int, Field(ge=1, le=20000)]
+SLOW = 600
 
 
 def _when(value, name):
@@ -166,7 +167,8 @@ def move_messages(message_ids: Ids, folder: str) -> Moved:
     returned here; moving it back undoes this. If any id cannot be found,
     nothing is moved.
     """
-    return Moved(**link.call("move", ids=message_ids, folder=folder))
+    moved = link.call("move", wait=SLOW, ids=message_ids, folder=folder)
+    return Moved(**moved)
 
 
 @changes
@@ -177,7 +179,7 @@ def trash_messages(message_ids: Ids) -> Moved:
     empties Trash: Yahoo does that after about 7 days. If any id cannot be
     found, nothing is moved.
     """
-    return Moved(**link.call("trash", ids=message_ids))
+    return Moved(**link.call("trash", wait=SLOW, ids=message_ids))
 
 
 @changes
@@ -189,10 +191,13 @@ def mark_messages(
     """Mark up to 50 messages read or unread, flagged or unflagged.
 
     Only the states given change. Returns the messages as they are now.
+    Setting both states takes about a second per message.
     """
     if read is None and flagged is None:
         raise ToolError("Give read, flagged or both.")
-    marked = link.call("mark", ids=message_ids, read=read, flagged=flagged)
+    marked = link.call(
+        "mark", wait=SLOW, ids=message_ids, read=read, flagged=flagged
+    )
     return [MailSummary(**_summary(m)) for m in marked]
 
 
@@ -227,11 +232,13 @@ def mark_matching(
     """Mark every message a search matches.
 
     Run search_messages with the same fields first and pass its total as
-    expected: if the count differs by then, nothing is marked. Only the
-    states given change. A large one can take minutes.
+    expected: if the count differs by then, nothing is marked. Give one
+    state per call, read or flagged. This returns once Thunderbird has
+    the change; the mail provider then catches up at about a message a
+    second.
     """
-    if read is None and flagged is None:
-        raise ToolError("Give read, flagged or both.")
+    if (read is None) == (flagged is None):
+        raise ToolError("Give read or flagged, one per call.")
     done = link.call(
         "mark_matching",
         wait=link.LONG,
