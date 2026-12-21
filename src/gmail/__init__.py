@@ -5,6 +5,7 @@ from multi_email_mcp.gmail import (  # noqa: F401
     tools_attachments,
     tools_drafts,
     tools_labels,
+    tools_matching,
     tools_messages,
     tools_send,
     tools_threads,

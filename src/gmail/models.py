@@ -43,6 +43,31 @@ class SearchResult(BaseModel):
     )
 
 
+class Matching(BaseModel):
+    messages: int = Field(description="How many messages the search matches")
+    capped: bool = Field(
+        default=False,
+        description="True when more than 20,000 match and counting stopped",
+    )
+
+
+class SenderCount(BaseModel):
+    sender: str = Field(description="The From header")
+    messages: int
+
+
+class SenderCounts(BaseModel):
+    messages: int = Field(description="How many messages were looked at")
+    senders: list[SenderCount]
+    next_page_token: str | None = Field(
+        default=None, description="Pass as page_token for older messages"
+    )
+
+
+class Changed(BaseModel):
+    messages: int = Field(description="How many messages were changed")
+
+
 class Message(BaseModel):
     id: str
     thread_id: str = ""

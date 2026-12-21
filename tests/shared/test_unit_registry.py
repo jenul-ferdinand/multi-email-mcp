@@ -13,6 +13,8 @@ READ = {
     "list_labels",
     "get_draft",
     "list_drafts",
+    "count_matching",
+    "count_senders",
 }
 PERMANENT = {"send_message", "reply", "forward", "delete_draft", "delete_label"}
 
