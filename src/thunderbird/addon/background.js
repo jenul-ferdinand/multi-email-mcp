@@ -1,6 +1,7 @@
 "use strict";
 
 const CAP = 20000;
+const LONGEST = 1800;
 const NOT_READY = "2153054241";
 const settings = fetch(browser.runtime.getURL("config.json")).then((r) =>
   r.json()
@@ -199,7 +200,7 @@ async function mark(found, change) {
 
 async function matching(args) {
   const a = await account();
-  const query = { accountId: a.id };
+  const query = { accountId: a.id, returnMessageListId: true };
   if (args.folder) {
     query.folderId = (await folder(a, args.folder)).id;
   }
@@ -219,11 +220,21 @@ async function matching(args) {
   if (args.before) {
     query.toDate = new Date(args.before);
   }
-  let page = await browser.messages.query(query);
-  let all = page.messages;
-  while (page.id && all.length < CAP) {
-    page = await browser.messages.continueList(page.id);
-    all = all.concat(page.messages);
+  const list = await browser.messages.query(query);
+  const stop = () => browser.messages.abortList(list).catch(() => {});
+  args.signal.addEventListener("abort", stop);
+  let page = { id: list };
+  let all = [];
+  try {
+    while (page.id && all.length < CAP) {
+      page = await browser.messages.continueList(page.id);
+      all = all.concat(page.messages);
+    }
+  } finally {
+    args.signal.removeEventListener("abort", stop);
+  }
+  if (args.signal.aborted) {
+    throw new Error("The search ran out of time.");
   }
   if (page.id) {
     await browser.messages.abortList(page.id);
@@ -393,6 +404,23 @@ async function post(path, body) {
   });
 }
 
+function timed(job) {
+  const seconds = job.wait || LONGEST;
+  const signal = AbortSignal.timeout(seconds * 1000);
+  const late = new Promise((_, fail) => {
+    signal.addEventListener("abort", () =>
+      fail(
+        new Error(
+          `${job.command} did not finish in ${seconds} seconds. If it was ` +
+            "a change it may still be running: search again before " +
+            "repeating it."
+        )
+      )
+    );
+  });
+  return Promise.race([commands[job.command]({ ...job.args, signal }), late]);
+}
+
 async function serve() {
   for (;;) {
     try {
@@ -409,7 +437,7 @@ async function serve() {
         if (!Object.hasOwn(commands, job.command)) {
           throw new Error(`unknown command ${job.command}`);
         }
-        answer = { result: await commands[job.command](job.args) };
+        answer = { result: await timed(job) };
       } catch (e) {
         answer = { error: String(e.message || e) };
       }

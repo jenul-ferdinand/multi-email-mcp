@@ -80,6 +80,14 @@ def test_call_hands_the_job_over_and_returns_the_result(found):
     ]
 
 
+def test_the_addon_is_told_how_long_its_answer_is_waited_for(found):
+    link.listen()
+    addon(found, lambda job: {"result": job["wait"]})
+    assert link.call("move", wait=7) == 7
+    addon(found, lambda job: {"result": job["wait"]})
+    assert link.call("search") == link.ANSWER
+
+
 def test_an_error_from_the_addon_reaches_the_agent(found):
     link.listen()
     addon(found, lambda job: {"error": "No such message"})
