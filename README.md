@@ -126,7 +126,7 @@ There are no threads and no labels here: each result is one message, and a messa
 | Files attached to one outgoing message | 25 MB | no sending |
 | Mail kept in Trash | 30 days | set by the provider, about 7 days on Yahoo |
 
-A change by search waits up to 30 minutes for Thunderbird to finish. The 20,000 figure is what the code allows: a change that large has not been timed against a real mailbox.
+Thunderbird gets 2 minutes to answer a search or a read, 10 for a change by id and 30 for a change by search. After that its add-on gives the command up and takes the next one, so a search Thunderbird never finishes can't block the rest. The 20,000 figure is what the code allows: a change that large has not been timed against a real mailbox.
 
 ## Read-only mailboxes
 

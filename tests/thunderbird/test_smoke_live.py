@@ -1,7 +1,7 @@
 """The real add-on in a running Thunderbird. Skipped unless asked for.
 
 Run it with MULTI_EMAIL_MCP_LIVE=thunderbird:<account> and Thunderbird open.
-It is the only test that runs the add-on's own script.
+It is the only test that runs the add-on's own script inside Thunderbird.
 """
 
 import os

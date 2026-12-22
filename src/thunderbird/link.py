@@ -166,10 +166,17 @@ def _run(command, args, wait):
     """Hand one command to the add-on and wait for its answer.
 
     One command runs at a time. A command the add-on never picks up is
-    withdrawn, so it cannot run later on its own.
+    withdrawn, so it cannot run later on its own. The add-on is told how
+    long its answer is waited for, and gives the command up after that, so
+    one that Thunderbird never finishes cannot hold up the next.
     """
     with _lock:
-        job = {"id": secrets.token_hex(8), "command": command, "args": args}
+        job = {
+            "id": secrets.token_hex(8),
+            "command": command,
+            "args": args,
+            "wait": wait,
+        }
         _taken.clear()
         _todo.put(job)
         if not _taken.wait(PICKUP):
