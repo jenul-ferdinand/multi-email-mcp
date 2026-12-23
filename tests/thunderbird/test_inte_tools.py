@@ -223,6 +223,24 @@ async def test_a_bulk_move_past_the_search_limit_is_refused():
         )
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "tool, change",
+    [
+        ("move_matching", {"folder": "/Bills"}),
+        ("mark_matching", {"read": True}),
+    ],
+)
+async def test_bulk_tools_refuse_a_field_they_do_not_know(addon, tool, change):
+    config.use("thunderbird:test")
+    where = {"folder": "/INBOX", "from": "rates@x.test"}
+    with pytest.raises(ToolError, match="where.from"):
+        await server.build().call_tool(
+            tool, {"where": where, "expected": 3, **change}
+        )
+    assert addon.calls == []
+
+
 def test_get_messages_keeps_order_drops_repeats_and_marks_failures(addon):
     second = {**HEADER, "id": "<b2@x.test> /INBOX", "plain": "two"}
     gone = ToolError(f"{link.REFUSED} No such message.")
