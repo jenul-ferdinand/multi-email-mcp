@@ -25,7 +25,7 @@ Do this for each mailbox. Pick a short name for it (e.g., `monash`, `dad`, `mum`
 1. Sign in, on the same machine as your browser:
 
    ```sh
-   uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp dad auth
+   uvx --from "multi-email-mcp[gmail] @ git+https://github.com/jenul-ferdinand/multi-email-mcp" multi-email-mcp dad auth
    ```
 
    Open the printed URL and sign in as that account. Its owner has to approve the access. The command prints the address it signed in as, so check it matches the name you gave. Run this again when a tool reports that the sign-in expired.
@@ -35,12 +35,12 @@ Do this for each mailbox. Pick a short name for it (e.g., `monash`, `dad`, `mum`
 2. Register a server for it with Claude Code, then restart Claude Code:
 
    ```sh
-   claude mcp add -s user gmail-dad -- uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp dad
+   claude mcp add -s user gmail-dad -- uvx --from "multi-email-mcp[gmail] @ git+https://github.com/jenul-ferdinand/multi-email-mcp" multi-email-mcp dad
    ```
   
 <br/>
 
-The tools show up under `gmail-dad`. To run a cloned copy, use `uv run --project /path/to/multi-email-mcp` in place of `uvx --from ...`.
+The tools show up under `gmail-dad`. `[gmail]` adds Google's libraries, which a mailbox through Thunderbird doesn't need. To run a cloned copy, use `uv run --project /path/to/multi-email-mcp` in place of `uvx --from ...`; it includes them.
 
 ## Credentials
 
@@ -50,7 +50,7 @@ To remove an account, delete its token file and run `claude mcp remove` for its 
 
 ## Development
 
-Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Each provider is a folder in `src/` (`gmail/`, `thunderbird/`) that imports only from `shared/`, never from another provider, and the server loads only the one it was started for. `tests/` mirrors those folders. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned data, `test_smoke_*` for starting the real command. The add-on's own script is only run by `tests/thunderbird/test_smoke_live.py`, which is skipped unless you set `MULTI_EMAIL_MCP_LIVE=thunderbird:<account>` with Thunderbird open. `test_smoke_live_changes.py` also needs `MULTI_EMAIL_MCP_LIVE_CHANGES=1`: it moves one inbox message through every changing tool and puts it back. After adding a file to `src/`, or deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`.
+Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Each provider is a folder in `src/` (`gmail/`, `thunderbird/`) that imports only from `shared/`, never from another provider, and the server loads only the one it was started for. A provider's own libraries go in an extra named after its folder, and the `dev` group includes that extra. `tests/` mirrors those folders. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned data, `test_smoke_*` for starting the real command. The add-on's own script is only run by `tests/thunderbird/test_smoke_live.py`, which is skipped unless you set `MULTI_EMAIL_MCP_LIVE=thunderbird:<account>` with Thunderbird open. `test_smoke_live_changes.py` also needs `MULTI_EMAIL_MCP_LIVE_CHANGES=1`: it moves one inbox message through every changing tool and puts it back. After adding a file to `src/`, or deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`.
 
 ## Tools
 
@@ -133,7 +133,7 @@ Thunderbird gets 2 minutes to answer a search or a read, 10 for a change by id a
 Set `MULTI_EMAIL_MCP_READ_ONLY=1` when you register a server and it offers only the tools that leave the mailbox alone. Use it for an account that isn't yours.
 
 ```sh
-claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_READ_ONLY=1 -- uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp dad
+claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_READ_ONLY=1 -- uvx --from "multi-email-mcp[gmail] @ git+https://github.com/jenul-ferdinand/multi-email-mcp" multi-email-mcp dad
 ```
 
 | Group | Tools | In read-only mode |
@@ -151,7 +151,7 @@ Read-only mode limits what an agent is offered. The sign-in still holds Google's
 Mail is untrusted input. A message can ask an agent to attach a private file and send it away, or to save its attachment over a file that matters. So the server only reads files to send, and only saves attachments, inside folders you allow. The account's download folder, `~/.cache/multi-email-mcp/<name>/attachments`, is always allowed. To add others, set `MULTI_EMAIL_MCP_ATTACH_DIRS` when you register the server, with folders separated by `:`.
 
 ```sh
-claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_ATTACH_DIRS=~/Documents/outbox -- uvx --from git+https://github.com/jenul-ferdinand/multi-email-mcp multi-email-mcp dad
+claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_ATTACH_DIRS=~/Documents/outbox -- uvx --from "multi-email-mcp[gmail] @ git+https://github.com/jenul-ferdinand/multi-email-mcp" multi-email-mcp dad
 ```
 
 A path that resolves outside those folders, a symlink included, is refused. Files in one message can total 25 MB.
