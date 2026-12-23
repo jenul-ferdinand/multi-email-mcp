@@ -622,34 +622,41 @@ name = "multi-email-mcp"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "mcp" },
+    { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+gmail = [
     { name = "google-api-python-client" },
     { name = "google-auth" },
     { name = "google-auth-httplib2" },
     { name = "google-auth-oauthlib" },
     { name = "httplib2" },
-    { name = "mcp" },
-    { name = "pydantic" },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "multi-email-mcp", extra = ["gmail"] },
     { name = "pytest" },
     { name = "ruff" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "google-api-python-client", specifier = ">=2.204,<3" },
-    { name = "google-auth", specifier = ">=2.63,<3" },
-    { name = "google-auth-httplib2", specifier = ">=0.4,<1" },
-    { name = "google-auth-oauthlib", specifier = ">=1.6,<2" },
-    { name = "httplib2", specifier = ">=0.32,<1" },
+    { name = "google-api-python-client", marker = "extra == 'gmail'", specifier = ">=2.204,<3" },
+    { name = "google-auth", marker = "extra == 'gmail'", specifier = ">=2.63,<3" },
+    { name = "google-auth-httplib2", marker = "extra == 'gmail'", specifier = ">=0.4,<1" },
+    { name = "google-auth-oauthlib", marker = "extra == 'gmail'", specifier = ">=1.6,<2" },
+    { name = "httplib2", marker = "extra == 'gmail'", specifier = ">=0.32,<1" },
     { name = "mcp", specifier = ">=2.4,<3" },
     { name = "pydantic", specifier = ">=2.14,<3" },
 ]
+provides-extras = ["gmail"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "multi-email-mcp", extras = ["gmail"] },
     { name = "pytest", specifier = ">=9" },
     { name = "ruff", specifier = ">=0.17" },
 ]

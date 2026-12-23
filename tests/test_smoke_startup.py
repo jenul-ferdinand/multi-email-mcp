@@ -14,6 +14,14 @@ from multi_email_mcp import gmail, thunderbird  # noqa: F401
 from multi_email_mcp.shared import config, registry
 
 COMMAND = str(Path(sys.executable).parent / "multi-email-mcp")
+WITHOUT_GOOGLE = """
+import sys
+for name in ("google", "googleapiclient", "google_auth_httplib2",
+             "google_auth_oauthlib", "httplib2"):
+    sys.modules[name] = None
+from multi_email_mcp import server
+server.main()
+"""
 
 
 def rpc(id, method, params=None):
@@ -108,3 +116,27 @@ def test_command_without_an_account_prints_usage():
     )
     assert done.returncode == 1
     assert config.USAGE in done.stderr
+
+
+def start_without_google(account):
+    """Start the server where none of Google's libraries can be imported."""
+    return subprocess.run(
+        [sys.executable, "-c", WITHOUT_GOOGLE, account],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
+def test_gmail_without_its_libraries_names_the_extra_to_install():
+    done = start_without_google("smoke")
+    assert done.returncode == 1
+    assert "Install multi-email-mcp[gmail]" in done.stderr
+    assert "Traceback" not in done.stderr
+
+
+def test_thunderbird_starts_without_the_gmail_libraries():
+    done = start_without_google("thunderbird:smoke")
+    assert done.returncode == 0, done.stderr

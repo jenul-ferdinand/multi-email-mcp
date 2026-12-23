@@ -6,14 +6,15 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = [
-    "mcp>=2.4,<3",
+dependencies = ["mcp>=2.4,<3", "pydantic>=2.14,<3"]
+
+[project.optional-dependencies]
+gmail = [
     "google-api-python-client>=2.204,<3",
     "google-auth-oauthlib>=1.6,<2",
     "google-auth>=2.63,<3",
     "google-auth-httplib2>=0.4,<1",
     "httplib2>=0.32,<1",
-    "pydantic>=2.14,<3",
 ]
 
 [project.scripts]
@@ -36,7 +37,7 @@ package-dir = { multi_email_mcp = "src" }
 "multi_email_mcp.thunderbird" = ["addon/*"]
 
 [dependency-groups]
-dev = ["ruff>=0.17", "pytest>=9"]
+dev = ["multi-email-mcp[gmail]", "ruff>=0.17", "pytest>=9"]
 
 [tool.ruff]
 line-length = 80
