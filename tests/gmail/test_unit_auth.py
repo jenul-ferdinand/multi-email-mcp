@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 import httplib2
 import pytest
-from google.auth.exceptions import RefreshError
+from google.auth.exceptions import RefreshError, TransportError
 from googleapiclient.errors import HttpError
 from googleapiclient.http import BatchHttpRequest
 from mcp.server.mcpserver.exceptions import ToolError
@@ -136,8 +136,22 @@ def test_gmail_link_is_empty_when_the_address_cannot_be_fetched(monkeypatch):
     assert auth.view_url("ff") == ""
 
 
-def test_network_failure_reaches_the_agent_with_a_reason():
-    request = Request(error=TimeoutError("timed out"))
+@pytest.mark.parametrize("error", [TimeoutError, TransportError])
+def test_network_failure_reaches_the_agent_with_a_reason(error):
+    request = Request(error=error("timed out"))
     with pytest.raises(ToolError, match="Network error talking to Gmail"):
         auth.call(request)
     assert auth._pool.qsize() == 1
+
+
+def test_network_failure_during_refresh_keeps_the_sign_in(monkeypatch):
+    creds = MagicMock(valid=False)
+    creds.refresh.side_effect = [TransportError("unreachable"), None]
+    save = MagicMock()
+    monkeypatch.setattr(auth, "_creds", creds)
+    monkeypatch.setattr(auth, "save", save)
+    with pytest.raises(ToolError, match="Gmail: unreachable"):
+        auth.call(Request())
+    save.assert_not_called()
+    assert auth.call(Request()) == "sent"
+    save.assert_called_once_with(creds)
