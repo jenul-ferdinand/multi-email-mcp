@@ -109,6 +109,21 @@ async function headers(ids) {
   return out;
 }
 
+async function firstIn(query) {
+  const page = await browser.messages.query(query);
+  if (page.id) {
+    await browser.messages.abortList(page.id);
+  }
+  return page.messages[0];
+}
+
+async function silenceLaterErrors(where) {
+  const h = await firstIn({ folderId: where.id });
+  if (h) {
+    await browser.messages.update(h.id, { flagged: h.flagged });
+  }
+}
+
 async function opened(where, work) {
   const [tab] = await browser.mailTabs.query({});
   const before = tab && tab.displayedFolder;
@@ -120,7 +135,9 @@ async function opened(where, work) {
   } finally {
     if (before) {
       await browser.mailTabs.update(tab.id, { displayedFolder: before });
+      await silenceLaterErrors(before).catch(() => {});
     }
+    await silenceLaterErrors(where).catch(() => {});
   }
 }
 
@@ -135,14 +152,8 @@ async function until(seconds, done) {
 }
 
 async function holds(where, h) {
-  const page = await browser.messages.query({
-    folderId: where.id,
-    headerMessageId: h.headerMessageId,
-  });
-  if (page.id) {
-    await browser.messages.abortList(page.id);
-  }
-  return page.messages.length > 0;
+  const query = { folderId: where.id, headerMessageId: h.headerMessageId };
+  return Boolean(await firstIn(query));
 }
 
 async function moveSome(some, where) {
@@ -360,11 +371,13 @@ const commands = {
     const before = (await browser.folders.getFolderInfo(old.id))
       .totalMessageCount;
     const made = await browser.folders.rename(old.id, args.name);
-    await sleep(20000);
-    await synced(made, async () => {
-      const now = await browser.folders.getFolderInfo(made.id);
-      return now.totalMessageCount === before;
-    });
+    await sleep(90000);
+    if (before) {
+      await synced(made, async () => {
+        const now = await browser.folders.getFolderInfo(made.id);
+        return now.totalMessageCount === before;
+      });
+    }
     return described(made);
   },
 
