@@ -1,6 +1,6 @@
 """Shapes of what the Thunderbird tools return."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from multi_email_mcp.shared.models import Attachment
 
@@ -74,6 +74,8 @@ class Moved(BaseModel):
 
 class Filter(BaseModel):
     """Which messages to act on. Every field given must match."""
+
+    model_config = ConfigDict(extra="forbid")
 
     folder: str = Field(default="", description="A path from list_folders")
     sender: str = ""
