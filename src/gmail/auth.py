@@ -10,7 +10,7 @@ import sys
 import threading
 
 import httplib2
-from google.auth.exceptions import RefreshError
+from google.auth.exceptions import RefreshError, TransportError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_httplib2 import AuthorizedHttp
@@ -58,6 +58,8 @@ def _credentials():
         except RefreshError as e:
             _creds = None
             raise ToolError(f"{config.REAUTH} ({e})") from e
+        except TransportError as e:
+            raise ToolError(f"Network error talking to Gmail: {e}") from e
         save(_creds)
     return _creds
 
@@ -96,7 +98,7 @@ def call(request, retries=RETRIES):
         raise ToolError(f"Gmail API error {e.status_code}: {e.reason}") from e
     except RefreshError as e:
         raise ToolError(f"{config.REAUTH} ({e})") from e
-    except (OSError, httplib2.HttpLib2Error) as e:
+    except (OSError, httplib2.HttpLib2Error, TransportError) as e:
         raise ToolError(f"Network error talking to Gmail: {e}") from e
     finally:
         pool.put(http)
