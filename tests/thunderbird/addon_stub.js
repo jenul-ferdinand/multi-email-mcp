@@ -40,6 +40,7 @@ const folders = {
   empty: { path: "/Empty", total: 0, holds: 0, lag: 60 },
   stuck: { path: "/Stuck", total: 3, holds: 3, lag: Infinity },
 };
+const loud = new Set();
 const later = setTimeout;
 let clock = 0;
 let release = null;
@@ -59,7 +60,7 @@ globalThis.fetch = async (url, options) => {
     return reply(200);
   }
   if (!jobs.length) {
-    console.log(JSON.stringify({ ...seen, clock }));
+    console.log(JSON.stringify({ ...seen, clock, loud: [...loud] }));
     process.exit(0);
   }
   return reply(200, jobs.shift());
@@ -95,6 +96,7 @@ globalThis.browser = {
     query: async () => [{ id: 1, displayedFolder: { id: "f" } }],
     update: async (tab, { displayedFolder: { id } }) => {
       const f = folders[id];
+      loud.add(f.path);
       if (id !== "renamed") {
         return;
       }
@@ -138,7 +140,10 @@ globalThis.browser = {
       seen.opened.push(id);
       return mailbox.find((m) => m.id === id).attachments;
     },
-    update: async () => {},
+    update: async () => {
+      const { folderId } = seen.queries.at(-1);
+      loud.delete(folders[folderId]?.path);
+    },
   },
 };
 

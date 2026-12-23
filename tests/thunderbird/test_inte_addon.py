@@ -4,7 +4,9 @@ The stand-in is addon_stub.js. Its search by attachment never returns a
 page, as Thunderbird's does when it cannot read one of the messages. Like
 Thunderbird 162, it compares a subject by case and wants a whole address.
 After a rename its provider refuses the folder for a minute, and the folder
-looks empty until it is shown. Its clock runs ahead, so no test waits.
+looks empty until it is shown. Showing a folder leaves it loud: a later
+connection error there is put on screen, until a message in it is updated.
+Its clock runs ahead, so no test waits.
 """
 
 import json
@@ -159,6 +161,11 @@ def test_a_renamed_folder_is_shown_once_the_provider_has_it():
     folder, seen = rename("/Full", "New")
     assert (folder["path"], folder["total"]) == ("/New", 3)
     assert len(seen["shown"]) == 1 and seen["refused"] == []
+
+
+def test_no_folder_shown_for_a_rename_is_left_loud():
+    _, seen = rename("/Full", "New")
+    assert seen["shown"] and seen["loud"] == []
 
 
 def test_a_renamed_empty_folder_is_not_shown_and_can_be_renamed_again():
