@@ -18,8 +18,21 @@ from multi_email_mcp.shared.registry import ANNOTATIONS, KINDS, tools
 
 
 def provider():
-    """Load the provider config.use() selected, registering its tools."""
-    return import_module(f"multi_email_mcp.{config.PROVIDER}")
+    """Load the provider config.use() selected, registering its tools.
+
+    A provider's own libraries are an extra with its name, so a missing one
+    ends the program with the extra to install.
+    """
+    try:
+        return import_module(f"multi_email_mcp.{config.PROVIDER}")
+    except ModuleNotFoundError as e:
+        if e.name and e.name.startswith("multi_email_mcp"):
+            raise
+        sys.exit(
+            f"{config.PROVIDER} needs libraries that are not installed "
+            f"(no {e.name}). Install multi-email-mcp[{config.PROVIDER}] in "
+            "place of multi-email-mcp."
+        )
 
 
 def build() -> MCPServer:
