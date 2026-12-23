@@ -3,7 +3,14 @@
 const path = require("path");
 
 const jobs = JSON.parse(process.argv[3]);
-const seen = { answers: [], aborted: [], queries: [], opened: [] };
+const seen = {
+  answers: [],
+  aborted: [],
+  queries: [],
+  opened: [],
+  shown: [],
+  refused: [],
+};
 const reply = (status, body) => ({ status, json: async () => body });
 const mailbox = JSON.parse(process.argv[4]).flatMap(({ copies = 1, ...m }) =>
   Array(copies).fill({
@@ -27,8 +34,21 @@ const matches = (query, m) =>
   (!query.author || from(query.author, [m.author])) &&
   (!query.recipients ||
     from(query.recipients, [...m.recipients, ...m.ccList, ...m.bccList]));
+const folders = {
+  f: { path: "/Sent" },
+  full: { path: "/Full", total: 3, holds: 3, lag: 60 },
+  empty: { path: "/Empty", total: 0, holds: 0, lag: 60 },
+  stuck: { path: "/Stuck", total: 3, holds: 3, lag: Infinity },
+};
+const later = setTimeout;
+let clock = 0;
 let release = null;
 let pages = [];
+
+globalThis.setTimeout = (done, ms) => {
+  clock += ms / 1000;
+  return later(done);
+};
 
 globalThis.fetch = async (url, options) => {
   if (url === "config.json") {
@@ -39,7 +59,7 @@ globalThis.fetch = async (url, options) => {
     return reply(200);
   }
   if (!jobs.length) {
-    console.log(JSON.stringify(seen));
+    console.log(JSON.stringify({ ...seen, clock }));
     process.exit(0);
   }
   return reply(200, jobs.shift());
@@ -56,7 +76,36 @@ globalThis.browser = {
       },
     ],
   },
-  folders: { getSubFolders: async () => [{ id: "f", path: "/Sent" }] },
+  folders: {
+    getSubFolders: async () =>
+      Object.entries(folders).map(([id, f]) => ({ id, path: f.path })),
+    getFolderInfo: async (id) => ({ totalMessageCount: folders[id].total }),
+    rename: async (id, name) => {
+      const f = folders[id];
+      const path = `/${name}`;
+      if (clock < f.ready) {
+        seen.refused.push(clock);
+      }
+      delete folders[id];
+      folders.renamed = { ...f, path, total: 0, ready: clock + f.lag };
+      return { id: "renamed", path, name };
+    },
+  },
+  mailTabs: {
+    query: async () => [{ id: 1, displayedFolder: { id: "f" } }],
+    update: async (tab, { displayedFolder: { id } }) => {
+      const f = folders[id];
+      if (id !== "renamed") {
+        return;
+      }
+      seen.shown.push(clock);
+      if (clock < f.ready) {
+        seen.refused.push(clock);
+      } else {
+        f.total = f.holds;
+      }
+    },
+  },
   messages: {
     query: async (query) => {
       seen.queries.push(query);
@@ -93,7 +142,7 @@ globalThis.browser = {
   },
 };
 
-setTimeout(() => {
+later(() => {
   console.error("The add-on stopped taking jobs.");
   process.exit(1);
 }, 10000);

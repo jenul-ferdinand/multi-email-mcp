@@ -51,6 +51,8 @@ def rename_folder(folder: str, name: str) -> Folder:
 
     folder is a path from list_folders and name the new last part of it.
     The built-in folders, such as the inbox and Trash, keep their names.
+    This takes about a minute and a half, because the mail provider needs
+    that long before the folder can be used under its new name.
     """
     renamed = link.call(
         "rename_folder", wait=300, folder=folder, name=_name(name)

@@ -3,6 +3,8 @@
 The stand-in is addon_stub.js. Its search by attachment never returns a
 page, as Thunderbird's does when it cannot read one of the messages. Like
 Thunderbird 162, it compares a subject by case and wants a whole address.
+After a rename its provider refuses the folder for a minute, and the folder
+looks empty until it is shown. Its clock runs ahead, so no test waits.
 """
 
 import json
@@ -67,6 +69,22 @@ def search(mailbox, **where):
     args = {"offset": 0, "max_results": 50, **where}
     seen = run([{"id": "1", "command": "search", "args": args}], mailbox)
     return seen["answers"][0]["result"], seen
+
+
+def rename(folder, *names):
+    """Rename a stand-in folder to each name in turn, with no pause."""
+    paths = [folder, *(f"/{name}" for name in names)]
+    seen = run(
+        [
+            {
+                "id": name,
+                "command": "rename_folder",
+                "args": {"folder": path, "name": name},
+            }
+            for path, name in zip(paths, names)
+        ]
+    )
+    return seen["answers"][-1]["result"], seen
 
 
 def test_a_search_that_never_returns_is_given_up_and_the_next_job_runs():
@@ -135,3 +153,20 @@ def test_only_real_matches_count_towards_the_limit():
     assert found["total"] == 2 and found["capped"] is False
     found, _ = search([{**others, "copies": 20000}, *MAILBOX], subject="lunch")
     assert found["total"] == 20001 and found["capped"] is True
+
+
+def test_a_renamed_folder_is_shown_once_the_provider_has_it():
+    folder, seen = rename("/Full", "New")
+    assert (folder["path"], folder["total"]) == ("/New", 3)
+    assert len(seen["shown"]) == 1 and seen["refused"] == []
+
+
+def test_a_renamed_empty_folder_is_not_shown_and_can_be_renamed_again():
+    folder, seen = rename("/Empty", "New", "Newer")
+    assert (folder["path"], folder["total"]) == ("/Newer", 0)
+    assert seen["shown"] == [] and seen["refused"] == []
+
+
+def test_a_rename_the_provider_never_finishes_still_answers_in_time():
+    folder, seen = rename("/Stuck", "New")
+    assert folder["path"] == "/New" and seen["clock"] < 300

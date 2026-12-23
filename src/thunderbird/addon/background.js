@@ -360,11 +360,13 @@ const commands = {
     const before = (await browser.folders.getFolderInfo(old.id))
       .totalMessageCount;
     const made = await browser.folders.rename(old.id, args.name);
-    await sleep(20000);
-    await synced(made, async () => {
-      const now = await browser.folders.getFolderInfo(made.id);
-      return now.totalMessageCount === before;
-    });
+    await sleep(90000);
+    if (before) {
+      await synced(made, async () => {
+        const now = await browser.folders.getFolderInfo(made.id);
+        return now.totalMessageCount === before;
+      });
+    }
     return described(made);
   },
 
