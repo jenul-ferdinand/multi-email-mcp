@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "multi-email-mcp",
-  "version": "0.6.1",
+  "version": "0.6.3",
   "description": "Lets the local multi-email-mcp server read and file mail.",
   "browser_specific_settings": {
     "gecko": {

@@ -81,7 +81,7 @@ class Filter(BaseModel):
     sender: str = ""
     recipient: str = ""
     subject: str = ""
-    body: str = ""
+    body: str = Field(default="", description="Case-sensitive")
     since: str = Field(default="", description="A date such as 2026-01-31")
     before: str = Field(default="", description="A date such as 2026-01-31")
     unread: bool | None = None

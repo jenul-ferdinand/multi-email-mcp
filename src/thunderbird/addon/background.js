@@ -3,6 +3,12 @@
 const CAP = 20000;
 const LONGEST = 1800;
 const NOT_READY = "2153054241";
+const ADDRESS = /[^\s<,;@]@[^\s>,;@]+\.[^\s>,;@]/;
+const TEXT = {
+  subject: (h) => h.subject,
+  author: (h) => h.author,
+  recipients: (h) => [...h.recipients, ...h.ccList, ...h.bccList].join("\n"),
+};
 const settings = fetch(browser.runtime.getURL("config.json")).then((r) =>
   r.json()
 );
@@ -198,15 +204,34 @@ async function mark(found, change) {
   }
 }
 
+function fits(h, wanted) {
+  return Object.entries(wanted).every(([key, part]) =>
+    TEXT[key](h).toLowerCase().includes(part)
+  );
+}
+
+async function attached(h) {
+  return (await browser.messages.listAttachments(h.id)).length > 0;
+}
+
 async function matching(args) {
   const a = await account();
   const query = { accountId: a.id, returnMessageListId: true };
+  const wanted = {};
   if (args.folder) {
     query.folderId = (await folder(a, args.folder)).id;
   }
-  for (const key of ["author", "recipients", "subject", "body"]) {
-    if (args[key]) {
+  if (args.body) {
+    query.body = args.body;
+  }
+  if (args.subject) {
+    wanted.subject = args.subject.toLowerCase();
+  }
+  for (const key of ["author", "recipients"]) {
+    if (ADDRESS.test(args[key])) {
       query[key] = args[key];
+    } else if (args[key]) {
+      wanted[key] = args[key].toLowerCase();
     }
   }
   for (const key of ["unread", "flagged", "attachment"]) {
@@ -220,15 +245,24 @@ async function matching(args) {
   if (args.before) {
     query.toDate = new Date(args.before);
   }
+  const late = "attachment" in query && Object.keys(wanted).length > 0;
+  if (late) {
+    delete query.attachment;
+  }
   const list = await browser.messages.query(query);
   const stop = () => browser.messages.abortList(list).catch(() => {});
   args.signal.addEventListener("abort", stop);
   let page = { id: list };
-  let all = [];
+  const all = [];
   try {
-    while (page.id && all.length < CAP) {
+    while (page.id && all.length <= CAP) {
       page = await browser.messages.continueList(page.id);
-      all = all.concat(page.messages);
+      for (const h of page.messages.filter((m) => fits(m, wanted))) {
+        args.signal.throwIfAborted();
+        if (!late || (await attached(h)) === args.attachment) {
+          all.push(h);
+        }
+      }
     }
   } finally {
     args.signal.removeEventListener("abort", stop);
@@ -240,7 +274,7 @@ async function matching(args) {
     await browser.messages.abortList(page.id);
   }
   all.sort((x, y) => y.date - x.date);
-  return { all, capped: Boolean(page.id) };
+  return { all, capped: all.length > CAP };
 }
 
 async function expected(args) {

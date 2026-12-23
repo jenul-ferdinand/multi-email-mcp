@@ -112,6 +112,8 @@ Some providers, Yahoo among them, give no API and may not offer an app password.
 
 The last four rows change the mailbox and are hidden in read-only mode. A folder can't be deleted from here. Mail moved to Trash is removed for good by the provider after a while, on Yahoo about 7 days, so for a clean-up move it to a holding folder and empty that yourself.
 
+A search by sender, recipient or subject matches part of the text in any case, so a domain finds everyone at it. A whole address finds that address alone. Body text is case-sensitive.
+
 There are no threads and no labels here: each result is one message, and a message lives in one folder. A search that matches more than 20,000 messages says so with `capped`; narrow it with a folder or dates.
 
 ## Limits
