@@ -55,7 +55,6 @@ def test_search_threads_summarises_and_marks_failures(gmail):
         {"threads": [{"id": "t1"}, {"id": "t2"}], "nextPageToken": "next"}
     )
     gmail.batch["t1"] = {"messages": [MESSAGE]}
-    gmail.queue.append(ToolError("Gmail API error 404"))
     result = tools_threads.search_threads("rates")
     ok, failed = result.threads
     assert ok.subject == "Rates notice" and ok.message_count == 1
@@ -65,12 +64,9 @@ def test_search_threads_summarises_and_marks_failures(gmail):
     assert gmail.queue == []
 
 
-def test_get_threads_batches_retries_and_keeps_order(gmail):
+def test_get_threads_batches_and_keeps_order(gmail):
+    gmail.batch["t2"] = {"id": "t2", "messages": [MESSAGE, MESSAGE]}
     gmail.batch["t1"] = {"id": "t1", "messages": [MESSAGE]}
-    gmail.queue += [
-        {"id": "t2", "messages": [MESSAGE, MESSAGE]},
-        ToolError("Gmail API error 404"),
-    ]
     threads = tools_threads.get_threads(["t1", "t2", "t1", "t3"])
     assert [t.id for t in threads] == ["t1", "t2", "t3"]
     assert [len(t.messages) for t in threads] == [1, 2, 0]

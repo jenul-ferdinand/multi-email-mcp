@@ -2,8 +2,6 @@
 
 import base64
 
-from mcp.server.mcpserver.exceptions import ToolError
-
 from multi_email_mcp.gmail import tools_drafts
 
 
@@ -57,7 +55,6 @@ def test_list_drafts_summarises_and_marks_failures(gmail):
         {"drafts": [{"id": "d1"}, {"id": "d2"}], "nextPageToken": "next"}
     )
     gmail.batch["d1"] = draft("d1", To="a@x.test", Subject="Hi")
-    gmail.queue.append(ToolError("Gmail API error 404"))
     listing = tools_drafts.list_drafts("to:a@x.test")
     ok, failed = listing.drafts
     assert (ok.to, ok.subject, ok.thread_id) == ("a@x.test", "Hi", "9a")

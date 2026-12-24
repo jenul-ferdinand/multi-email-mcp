@@ -3,7 +3,9 @@ import email.policy
 import queue
 from unittest.mock import MagicMock
 
+import httplib2
 import pytest
+from googleapiclient.errors import HttpError
 
 from multi_email_mcp.gmail import auth
 
@@ -32,21 +34,21 @@ def gmail(monkeypatch):
     """Replace the Gmail client.
 
     auth.call returns whatever was queued, raising it if it is an exception.
-    A batch answers each thread id from gmail.batch and fails the ids that
-    are missing from it. gmail.retries records the retries each call asked
-    for, and the signed-in address is me@x.test.
+    A batch answers each thread id from gmail.batch and says 404 to the ids
+    that are missing from it. gmail.retries records the retries each call
+    asked for, and the signed-in address is me@x.test.
     """
     client = MagicMock()
     client.queue, client.batch, client.retries = [], {}, []
     client.new_batch_http_request.side_effect = Batch
+    missing = HttpError(httplib2.Response({"status": 404}), b"{}")
 
     def call(request, retries=None):
         client.retries.append(retries)
         if isinstance(request, Batch):
             for tid in request.ids:
                 hit = client.batch.get(tid)
-                error = None if hit else Exception("failed in batch")
-                request.callback(tid, hit, error)
+                request.callback(tid, hit, None if hit else missing)
             return None
         answer = client.queue.pop(0)
         if isinstance(answer, Exception):

@@ -8,6 +8,7 @@ import os
 import queue
 import sys
 import threading
+import time
 
 import httplib2
 from google.auth.exceptions import RefreshError, TransportError
@@ -22,6 +23,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from multi_email_mcp.shared import config
 
 RETRIES = 4
+BATCH = 20
+PAUSES = (0, 2, 4, 8, 12, 12, 12, 12)
 CLIENT = os.path.join(config.HOME, "credentials.json")
 SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 
@@ -140,29 +143,33 @@ def signature():
 
 
 def call_many(gmail, requests):
-    """Send several requests in one batch and return the answers by key.
+    """Send several requests in batches and return the answers by key.
 
-    requests maps a key to a function that builds that request. A request
-    that fails inside the batch is tried once more on its own, where the
-    retries of call() apply. One that still fails is left out of the result.
+    requests maps a key to a function that builds that request. Google runs
+    a batch all at once and refuses part of a batch of 50, so one holds no
+    more than BATCH. The refused ones are sent again together after a pause.
+    The pauses add up to a minute, because a used-up quota is refused for
+    that long. A request that fails in another way, or every time, is left
+    out of the result.
     """
-    found = {}
+    found, refused, left = {}, [], list(requests)
 
-    def collect(request_id, response, exception):
-        if exception is None:
-            found[request_id] = response
+    def collect(key, answer, error):
+        if error is None:
+            found[key] = answer
+        elif error.status_code in (403, 429) or error.status_code >= 500:
+            refused.append(key)
 
-    if requests:
-        batch = gmail.new_batch_http_request(callback=collect)
-        for key, build_request in requests.items():
-            batch.add(build_request(), request_id=key)
-        call(batch)
-    for key, build_request in requests.items():
-        if key not in found:
-            try:
-                found[key] = call(build_request())
-            except ToolError:
-                pass
+    for pause in PAUSES:
+        if not left:
+            break
+        time.sleep(pause)
+        for start in range(0, len(left), BATCH):
+            batch = gmail.new_batch_http_request(callback=collect)
+            for key in left[start : start + BATCH]:
+                batch.add(requests[key](), request_id=key)
+            call(batch)
+        left, refused = refused, []
     return found
 
 
