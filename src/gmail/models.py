@@ -54,7 +54,7 @@ class Matching(BaseModel):
 
 
 class SenderCount(BaseModel):
-    sender: str = Field(description="The From header")
+    sender: str = Field(description="From header of its newest match")
     messages: int
 
 
