@@ -15,8 +15,16 @@ READ = {
     "list_drafts",
     "count_matching",
     "count_senders",
+    "list_bulk_senders",
 }
-PERMANENT = {"send_message", "reply", "forward", "delete_draft", "delete_label"}
+PERMANENT = {
+    "send_message",
+    "reply",
+    "forward",
+    "delete_draft",
+    "delete_label",
+    "unsubscribe",
+}
 
 
 THUNDERBIRD = {
@@ -60,7 +68,7 @@ def test_thunderbird_tools_read_or_change_and_none_is_permanent():
     assert names("permanent", "thunderbird") == set()
 
 
-def test_sending_and_deleting_are_marked_permanent():
+def test_what_cannot_be_undone_is_marked_permanent():
     assert names("permanent") == PERMANENT
 
 

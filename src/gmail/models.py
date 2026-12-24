@@ -5,6 +5,8 @@ schema per tool, and a misspelt or missing field fails here, not at the agent.
 Google's own API payloads are deliberately not modelled.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from multi_email_mcp.shared.models import Attachment
@@ -61,6 +63,34 @@ class SenderCounts(BaseModel):
     senders: list[SenderCount]
     next_page_token: str | None = Field(
         default=None, description="Pass as page_token for older messages"
+    )
+
+
+class BulkSender(BaseModel):
+    sender: str = Field(description="From header of its newest match")
+    messages: int = Field(description="How many of the matches it sent")
+    unsubscribe: Literal["one-click", "link", "mailto", "none"] = Field(
+        description="What its newest match offers"
+    )
+
+
+class BulkSenders(BaseModel):
+    senders: list[BulkSender]
+    capped: bool = Field(
+        default=False,
+        description="True when some matches were left out: shorten the dates",
+    )
+
+
+class Unsubscribed(BaseModel):
+    sender: str
+    status: int | None = Field(
+        default=None,
+        description="HTTP status the sender's server answered, if it did",
+    )
+    error: str | None = Field(
+        default=None,
+        description="Why it was refused, failed or was not accepted",
     )
 
 

@@ -33,4 +33,4 @@ def tools(provider):
 
 reads = _mark("read", "A tool that leaves the mailbox as it is.")
 changes = _mark("change", "A tool whose change to the mailbox can be undone.")
-permanent = _mark("permanent", "A tool that sends mail or deletes for good.")
+permanent = _mark("permanent", "A tool whose effect cannot be undone.")

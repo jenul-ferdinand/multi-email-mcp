@@ -131,7 +131,7 @@ def test_download_attachment_refuses_to_save_outside_allowed_folders(
 def test_server_is_named_after_the_account_and_has_every_tool():
     mcp = server.build()
     assert mcp.name == "gmail-test"
-    assert len(registry.tools("gmail")) == 31
+    assert len(registry.tools("gmail")) == 33
 
 
 @pytest.mark.anyio
@@ -152,7 +152,7 @@ async def test_expired_sign_in_tells_the_agent_what_to_run(monkeypatch):
 async def test_read_only_build_registers_only_the_reading_tools(monkeypatch):
     monkeypatch.setattr(config, "READ_ONLY", True)
     tools = await server.build().list_tools()
-    assert len(tools) == 11
+    assert len(tools) == 12
     hints = [tool.annotations for tool in tools]
     assert all(hint and hint.read_only_hint for hint in hints)
     with pytest.raises(ToolError, match="Unknown tool"):

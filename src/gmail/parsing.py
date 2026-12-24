@@ -3,6 +3,7 @@
 import base64
 import email
 import email.policy
+import re
 
 from multi_email_mcp.gmail import auth
 from multi_email_mcp.gmail.models import Message
@@ -19,6 +20,37 @@ def headers(msg):
         h["name"].lower(): h["value"]
         for h in msg.get("payload", {}).get("headers", [])
     }
+
+
+def address(sender):
+    """The bare address in a From header, lowercased, or "" without one.
+
+    The sender chose this text, so an address with a character that Gmail's
+    search gives a meaning to, such as a quote or a brace, is not accepted.
+    No address is longer than 254 characters, and without that limit a long
+    header with no @ in it would take the pattern many seconds.
+    """
+    found = re.findall(r"[\w.!#$%&'*+/=?^`~-]{1,254}@[\w.-]{1,254}", sender)
+    return found[-1].lower() if found else ""
+
+
+def list_unsubscribe(h):
+    """How a message lets you unsubscribe, and its one-click address or "".
+
+    h is what headers() returns. One-click (RFC 8058) needs an HTTPS address
+    and a List-Unsubscribe-Post header. RFC 2369 says to ignore whitespace
+    inside an address, and some senders do put it there.
+    """
+    links = "".join(h.get("list-unsubscribe", "").split())
+    post = "".join(h.get("list-unsubscribe-post", "").split())
+    https = re.search(r"<(https://[^<>]+)>", links, re.IGNORECASE)
+    if https and post.lower() == "list-unsubscribe=one-click":
+        return "one-click", https[1]
+    if re.search(r"<https?://", links, re.IGNORECASE):
+        return "link", ""
+    if re.search(r"<mailto:", links, re.IGNORECASE):
+        return "mailto", ""
+    return "none", ""
 
 
 def date(msg):
