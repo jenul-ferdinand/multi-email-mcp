@@ -273,6 +273,11 @@ def addon(found):
     return packed.getvalue()
 
 
+def busy():
+    """True while the add-on and other copies rely on this one's port."""
+    return _server is not None
+
+
 def start():
     """Begin listening when the server starts, if the link is set up."""
     try:

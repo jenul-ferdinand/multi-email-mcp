@@ -13,7 +13,7 @@ from importlib import import_module
 
 from mcp.server.mcpserver import MCPServer
 
-from multi_email_mcp.shared import config
+from multi_email_mcp.shared import config, idle
 from multi_email_mcp.shared.registry import ANNOTATIONS, KINDS, tools
 
 
@@ -64,4 +64,4 @@ def main():
         chosen.sign_in()
         return
     getattr(chosen, "start", lambda: None)()
-    build().run()
+    idle.run(build(), getattr(chosen, "busy", lambda: False))
