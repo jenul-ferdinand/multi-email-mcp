@@ -6,7 +6,9 @@ Thunderbird 162, it compares a subject by case and wants a whole address.
 After a rename its provider refuses the folder for a minute, and the folder
 looks empty until it is shown. Showing a folder leaves it loud: a later
 connection error there is put on screen, until a message in it is updated.
-Its clock runs ahead, so no test waits.
+A folder change its provider refuses is never answered, and after a refused
+rename of /Haunted the new name is listed all the same. Its clock runs ahead,
+so no test waits.
 """
 
 import json
@@ -177,3 +179,30 @@ def test_a_renamed_empty_folder_is_not_shown_and_can_be_renamed_again():
 def test_a_rename_the_provider_never_finishes_still_answers_in_time():
     folder, seen = rename("/Stuck", "New")
     assert folder["path"] == "/New" and seen["clock"] < 300
+
+
+@pytest.mark.parametrize(
+    "command, where, listed",
+    [
+        ("rename_folder", {"folder": "/Locked"}, False),
+        ("rename_folder", {"folder": "/Haunted"}, True),
+        ("create_folder", {"parent": "/Locked"}, False),
+    ],
+)
+def test_a_refused_folder_change_soon_fails_whatever_is_listed(
+    command, where, listed
+):
+    change = {"id": "1", "command": command, "args": {**where, "name": "New"}}
+    seen = run([change, {"id": "2", "command": "folders", "args": {}}])
+    refused, after = seen["answers"]
+    for part in ("did not go through", "probably refused", "list_folders"):
+        assert part in refused["error"]
+    assert seen["clock"] < 30
+    assert ("/New" in [f["path"] for f in after["result"]]) is listed
+
+
+def test_a_created_folder_is_returned():
+    args = {"parent": "/Full", "name": "New"}
+    seen = run([{"id": "1", "command": "create_folder", "args": args}])
+    made = seen["answers"][0]["result"]
+    assert (made["path"], made["total"]) == ("/Full/New", 0)

@@ -39,6 +39,8 @@ const folders = {
   full: { path: "/Full", total: 3, holds: 3, lag: 60 },
   empty: { path: "/Empty", total: 0, holds: 0, lag: 60 },
   stuck: { path: "/Stuck", total: 3, holds: 3, lag: Infinity },
+  locked: { path: "/Locked", total: 3, refuses: true },
+  haunted: { path: "/Haunted", total: 3, refuses: true, ghost: true },
 };
 const loud = new Set();
 const later = setTimeout;
@@ -81,9 +83,24 @@ globalThis.browser = {
     getSubFolders: async () =>
       Object.entries(folders).map(([id, f]) => ({ id, path: f.path })),
     getFolderInfo: async (id) => ({ totalMessageCount: folders[id].total }),
+    create: async (parent, name) => {
+      const f = folders[parent];
+      if (f.refuses) {
+        return new Promise(() => {});
+      }
+      const path = `${f.path}/${name}`;
+      folders.made = { path, total: 0 };
+      return { id: "made", path, name };
+    },
     rename: async (id, name) => {
       const f = folders[id];
       const path = `/${name}`;
+      if (f.ghost) {
+        folders.ghost = { path, total: 0 };
+      }
+      if (f.refuses) {
+        return new Promise(() => {});
+      }
       if (clock < f.ready) {
         seen.refused.push(clock);
       }
