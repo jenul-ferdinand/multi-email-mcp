@@ -26,6 +26,7 @@ import urllib.request
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
+from socketserver import TCPServer
 
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -139,6 +140,11 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
+class _Server(ThreadingHTTPServer):
+    # HTTPServer's own looks up a host name, over 30 s on some Macs.
+    server_bind = TCPServer.server_bind
+
+
 def listen():
     """Start answering the add-on, and say whether this copy holds the port.
 
@@ -153,7 +159,7 @@ def listen():
         found = settings()
         _token = found["token"].encode()
         try:
-            server = ThreadingHTTPServer(("127.0.0.1", found["port"]), _Handler)
+            server = _Server(("127.0.0.1", found["port"]), _Handler)
         except OSError:
             return False
         server.daemon_threads = True
