@@ -10,6 +10,7 @@ The Gmail mailboxes you sign in to, through Google's `gmail.modify` permission. 
 
 - Between your computer and Google's Gmail API, over an encrypted connection.
 - For a mailbox read through Thunderbird, between the server and Thunderbird on your own computer only. Thunderbird itself talks to the mail provider.
+- When you unsubscribe from a sender, to the web address in that sender's newest message. The address usually tells the sender who you are, and the request shows them your IP address and this program's name. Nothing else from your mailbox is sent.
 - To the MCP client you run it with, such as Claude Code. Whatever a tool returns, including mail content, is passed to that client and on to its AI provider, under that provider's terms.
 
 It goes nowhere else. There is no analytics, tracking or advertising, and nothing is sold or shared.

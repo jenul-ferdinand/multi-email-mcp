@@ -65,6 +65,8 @@ Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pyt
 | `modify_thread_labels`, `modify_message_labels` | Add or remove labels (archive, mark read, star) on a thread or on one message |
 | `count_matching`, `count_senders` | Count the messages a search matches, exactly, and who sent them |
 | `modify_matching` | Add or remove labels on every message a search matches (trash, archive, mark read), once the count you pass agrees |
+| `list_bulk_senders` | Who sends the bulk mail a search matches: a message count for each sender, and whether its newest message offers one-click unsubscribing, a link, an address to write to, or nothing |
+| `unsubscribe` | Sends the one-click unsubscribe request to up to 50 senders and returns the HTTP status each one answered |
 | `trash_thread`, `untrash_thread`, `trash_message`, `untrash_message` | Move to Trash and back |
 | `mark_thread_spam`, `unmark_thread_spam`, `mark_message_spam`, `unmark_message_spam` | Move to spam and back |
 | `create_draft`, `get_draft`, `list_drafts`, `update_draft`, `delete_draft` | Write, read, list, change and delete drafts |
@@ -75,6 +77,8 @@ The read tools take a `format`: `text` (the default), `html`, `metadata`, and `r
 Drafts and outgoing mail take an `html_body`, `attachments`, `inline_images` and `include_signature`.
 
 `send_message`, `reply` and `forward` send straight away and can't be undone. The server can't delete received mail for good, only move it to Trash. Deleting a draft or a label is permanent.
+
+`unsubscribe` can't be undone either. It only works for a sender whose newest message has a one-click header ([RFC 8058](https://www.rfc-editor.org/rfc/rfc8058)). It opens no links and sends no mail, so the other senders are left for you to do by hand.
 
 ## Mailboxes through Thunderbird
 
@@ -125,6 +129,8 @@ There are no threads and no labels here: each result is one message, and a messa
 | Change by id in one call | 1 thread or message | 50 messages |
 | Change by search in one call | 20,000 messages | 20,000 messages |
 | Matches a search will count | Gmail's own estimate | 20,000 |
+| Bulk senders listed in one call | about 100 | not available |
+| Senders unsubscribed in one call | 50 | not available |
 | Files attached to one outgoing message | 25 MB | no sending |
 | Mail kept in Trash | 30 days | set by the provider, about 7 days on Yahoo |
 
@@ -140,11 +146,11 @@ claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_READ_ONLY=1 -- uvx --from "m
 
 | Group | Tools | In read-only mode |
 | --- | --- | --- |
-| Read | Gmail: `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `list_labels`, `get_draft`, `list_drafts`, `count_matching`, `count_senders`. Thunderbird: `get_profile`, `list_folders`, `search_messages`, `get_message`, `get_messages`, `download_attachment` | Offered |
+| Read | Gmail: `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `list_labels`, `get_draft`, `list_drafts`, `count_matching`, `count_senders`, `list_bulk_senders`. Thunderbird: `get_profile`, `list_folders`, `search_messages`, `get_message`, `get_messages`, `download_attachment` | Offered |
 | Change, can be undone | Gmail: the label, trash and spam tools, `modify_matching`, `create_label`, `update_label`, `create_draft`, `update_draft`. Thunderbird: `move_messages`, `trash_messages`, `mark_messages`, `move_matching`, `mark_matching`, `create_folder`, `rename_folder` | Hidden |
-| Permanent | Gmail: `send_message`, `reply`, `forward`, `delete_draft`, `delete_label`. Thunderbird: none | Hidden |
+| Permanent | Gmail: `send_message`, `reply`, `forward`, `unsubscribe`, `delete_draft`, `delete_label`. Thunderbird: none | Hidden |
 
-Each tool also tells the client which group it is in, through MCP's read-only and destructive hints, so a client can ask before the ones that send or delete.
+Each tool also tells the client which group it is in, through MCP's read-only and destructive hints, so a client can ask before the ones that send, unsubscribe or delete.
 
 Read-only mode limits what an agent is offered. The sign-in still holds Google's `gmail.modify` permission, and the Thunderbird add-on keeps its permission to move mail, so keep the token and link files as private as before.
 
