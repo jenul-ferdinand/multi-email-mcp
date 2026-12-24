@@ -42,6 +42,8 @@ Do this for each mailbox. Pick a short name for it (e.g., `monash`, `dad`, `mum`
 
 The tools show up under `gmail-dad`. `[gmail]` adds Google's libraries, which a mailbox through Thunderbird doesn't need. To run a cloned copy, use `uv run --project /path/to/multi-email-mcp` in place of `uvx --from ...`; it includes them.
 
+A server that nobody uses for two minutes goes to sleep and gives its memory back, from about 70 MB down to 3 MB. The next call wakes it, which adds about a second, or longer when its files have to be read from a slow disk again. On Windows it stays awake.
+
 ## Credentials
 
 No secrets are stored in the repo. `~/.config/multi-email-mcp/` holds `credentials.json` and one token per account in `tokens/<name>.json`, all owner-only. Anyone who can read a token file can read that mailbox, so keep this folder out of synced or backed-up locations you don't control.
@@ -50,7 +52,7 @@ To remove an account, delete its token file and run `claude mcp remove` for its 
 
 ## Development
 
-Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Each provider is a folder in `src/` (`gmail/`, `thunderbird/`) that imports only from `shared/`, never from another provider, and the server loads only the one it was started for. A provider's own libraries go in an extra named after its folder, and the `dev` group includes that extra. `tests/` mirrors those folders. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned data, `test_smoke_*` for starting the real command. The add-on's own script is only run by `tests/thunderbird/test_smoke_live.py`, which is skipped unless you set `MULTI_EMAIL_MCP_LIVE=thunderbird:<account>` with Thunderbird open. `test_smoke_live_changes.py` also needs `MULTI_EMAIL_MCP_LIVE_CHANGES=1`: it moves one inbox message through every changing tool and puts it back. After adding a file to `src/`, or deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`.
+Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Each provider is a folder in `src/` (`gmail/`, `thunderbird/`) that imports only from `shared/`, never from another provider, and the server loads only the one it was started for. A provider's own libraries go in an extra named after its folder, and the `dev` group includes that extra. `tests/` mirrors those folders. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned data, `test_smoke_*` for starting the real command. The add-on's own script is only run by `tests/thunderbird/test_smoke_live.py`, which is skipped unless you set `MULTI_EMAIL_MCP_LIVE=thunderbird:<account>` with Thunderbird open. `test_smoke_live_changes.py` also needs `MULTI_EMAIL_MCP_LIVE_CHANGES=1`: it moves one inbox message through every changing tool and puts it back. After deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`. After pulling into a clone, restart open sessions, because a sleeping server wakes up on the new code.
 
 ## Tools
 
