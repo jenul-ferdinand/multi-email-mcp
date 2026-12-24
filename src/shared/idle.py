@@ -81,8 +81,8 @@ def run(server, busy=lambda: False):
             server_in.writelines(replay)
             server_in.flush()
             while True:
-                left = max(0, last + IDLE - time.monotonic())
-                if select.select([client_in], [], [], left)[0]:
+                left = last + IDLE - time.monotonic()
+                if select.select([client_in], [], [], max(0, left))[0]:
                     data = os.read(client_in, 65536)
                     if not data:
                         return
@@ -97,6 +97,8 @@ def run(server, busy=lambda: False):
                                 waiting.add(key)
                     server_in.write(data)
                     server_in.flush()
+                elif left > 0:  # Look again: the server may have written.
+                    continue
                 elif not (waiting or rest or busy()):
                     _nap(client_in, client_out, b"".join(hello.values()))
                 last = time.monotonic()

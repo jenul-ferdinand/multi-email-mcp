@@ -287,6 +287,12 @@ def test_a_call_longer_than_the_idle_time_is_finished_first(start):
     assert client.sleeps()
 
 
+def test_the_quiet_time_starts_at_the_last_answer(start):
+    client = start(SHORT + "idle.IDLE = 1.5\n" + STAND_IN)
+    client.ask(1, wait=1.4)
+    assert not client.sleeps(within=0.5)
+
+
 def test_an_answer_still_arrives_after_the_client_hangs_up(start):
     client = start(SHORT + STAND_IN)
     client.send("x", 1, wait=0.1, back=300_000)
