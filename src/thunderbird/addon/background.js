@@ -151,6 +151,17 @@ async function until(seconds, done) {
   return false;
 }
 
+function accepted(change) {
+  const late = sleep(20000).then(() => {
+    throw new Error(
+      "The change did not go through. The mail server probably refused " +
+        "it. Check list_folders before trying again: after a refused " +
+        "rename it can show both the old and the new name."
+    );
+  });
+  return Promise.race([change, late]);
+}
+
 async function holds(where, h) {
   const query = { folderId: where.id, headerMessageId: h.headerMessageId };
   return Boolean(await firstIn(query));
@@ -360,7 +371,8 @@ const commands = {
     const a = await account();
     const top = a.rootFolder ? a.rootFolder.id : a;
     const parent = args.parent ? (await folder(a, args.parent)).id : top;
-    return described(await browser.folders.create(parent, args.name));
+    const made = await accepted(browser.folders.create(parent, args.name));
+    return described(made);
   },
 
   async rename_folder(args) {
@@ -370,7 +382,7 @@ const commands = {
     }
     const before = (await browser.folders.getFolderInfo(old.id))
       .totalMessageCount;
-    const made = await browser.folders.rename(old.id, args.name);
+    const made = await accepted(browser.folders.rename(old.id, args.name));
     await sleep(90000);
     if (before) {
       await synced(made, async () => {
