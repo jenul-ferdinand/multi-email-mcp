@@ -58,7 +58,7 @@ Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pyt
 | --- | --- |
 | `get_profile` | Signed-in address and mailbox totals |
 | `search_threads` | Gmail query search, newest first, with paging |
-| `get_thread`, `get_threads` | Headers, text body and attachment list for each message, for one thread or up to 25 in one request |
+| `get_thread`, `get_threads` | Headers, text body and attachment list for each message, for one thread or up to 25 at once |
 | `get_message` | The same for one message |
 | `download_attachment` | Saves one attachment to disk and returns the path |
 | `list_labels`, `create_label`, `update_label`, `delete_label` | List, create, rename, recolour and delete labels; nested labels get their missing parents |

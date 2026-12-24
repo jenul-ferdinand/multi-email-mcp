@@ -1,5 +1,7 @@
-"""auth.call: pooled connections, retries and error reporting."""
+"""auth.call and call_many: connections, retries and error reporting."""
 
+from itertools import repeat
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import httplib2
@@ -155,3 +157,61 @@ def test_network_failure_during_refresh_keeps_the_sign_in(monkeypatch):
     save.assert_not_called()
     assert auth.call(Request()) == "sent"
     save.assert_called_once_with(creds)
+
+
+@pytest.fixture
+def google(monkeypatch):
+    """A Gmail client whose batches answer a key with its next status.
+
+    A key with no status left gets its answer. google.sent holds the keys of
+    each batch, and google.pauses the seconds waited between them.
+    """
+    client = SimpleNamespace(statuses={}, sent=[], pauses=[])
+
+    class Batch:
+        def __init__(self, callback):
+            self.callback, self.keys = callback, []
+
+        def add(self, request, request_id):
+            self.keys.append(request_id)
+
+    def call(batch):
+        client.sent.append(batch.keys)
+        for key in batch.keys:
+            status = next(client.statuses.get(key, iter(())), None)
+            error = status and HttpError(
+                httplib2.Response({"status": status}), b"{}"
+            )
+            batch.callback(key, None if error else f"answer {key}", error)
+
+    client.new_batch_http_request = Batch
+    monkeypatch.setattr(auth, "call", call)
+    monkeypatch.setattr(auth.time, "sleep", client.pauses.append)
+    return client
+
+
+def test_many_requests_go_out_twenty_at_a_time(google):
+    keys = [str(n) for n in range(45)]
+    found = auth.call_many(google, dict.fromkeys(keys, str))
+    assert found == {key: f"answer {key}" for key in keys}
+    assert [len(batch) for batch in google.sent] == [20, 20, 5]
+
+
+def test_refused_requests_are_sent_again_together(google):
+    google.statuses = {"b": iter([429]), "c": iter([403, 503])}
+    found = auth.call_many(google, dict.fromkeys("abcd", str))
+    assert google.sent == [["a", "b", "c", "d"], ["b", "c"], ["c"]]
+    assert google.pauses == [0, 2, 4]
+    assert set(found) == set("abcd")
+
+
+def test_a_request_that_cannot_work_is_not_sent_again(google):
+    google.statuses = {"b": iter([404])}
+    assert set(auth.call_many(google, dict.fromkeys("ab", str))) == {"a"}
+    assert google.sent == [["a", "b"]]
+
+
+def test_a_used_up_quota_is_waited_out_for_a_minute(google):
+    google.statuses = {"b": repeat(403)}
+    assert set(auth.call_many(google, dict.fromkeys("ab", str))) == {"a"}
+    assert sum(google.pauses) >= 60
