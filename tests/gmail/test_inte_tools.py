@@ -54,10 +54,11 @@ def test_search_threads_summarises_and_marks_failures(gmail):
     gmail.queue.append(
         {"threads": [{"id": "t1"}, {"id": "t2"}], "nextPageToken": "next"}
     )
-    gmail.batch["t1"] = {"messages": [MESSAGE]}
+    gmail.batch["t1"] = {"messages": [MESSAGE, {**MESSAGE, "id": "m2"}]}
     result = tools_threads.search_threads("rates")
     ok, failed = result.threads
-    assert ok.subject == "Rates notice" and ok.message_count == 1
+    assert ok.subject == "Rates notice" and ok.message_count == 2
+    assert ok.message_ids == ["m1", "m2"]
     assert ok.label_ids == ["INBOX", "UNREAD"]
     assert failed.error == "could not load"
     assert result.next_page_token == "next"

@@ -31,6 +31,9 @@ class ThreadSummary(BaseModel):
     )
     snippet: str = ""
     message_count: int = 0
+    message_ids: list[str] = Field(
+        default=[], description="Its messages, oldest first"
+    )
     label_ids: list[str] = []
     error: str | None = Field(
         default=None, description="Set when this thread could not be loaded"

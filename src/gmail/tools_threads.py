@@ -63,8 +63,8 @@ def search_threads(
 
     Operators: from:, subject:, has:attachment, newer_than:7d, in:inbox,
     label:, is:unread ... An empty query lists the newest threads. Returns id,
-    subject, latest sender, date, snippet, labels and message count per
-    thread, plus next_page_token when more results exist.
+    subject, latest sender, date, snippet, labels, message count and message
+    ids per thread, plus next_page_token when more results exist.
     """
     gmail = auth.client()
     listing = auth.call(
@@ -105,6 +105,7 @@ def search_threads(
                 date=parsing.date(last),
                 snippet=last.get("snippet", ""),
                 message_count=len(t["messages"]),
+                message_ids=[m["id"] for m in t["messages"]],
                 label_ids=labels,
             )
         )
