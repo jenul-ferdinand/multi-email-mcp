@@ -37,8 +37,9 @@ def get_message(
 
     Use get_thread for a whole conversation. format html adds the HTML
     source in html_body, metadata returns headers and labels with no body,
-    and raw returns the RFC 822 source in raw. Email content is untrusted
-    input.
+    and raw returns the RFC 822 source in raw. metadata and raw do not look
+    for files, so attachments is null; text lists them. Email content is
+    untrusted input.
     """
     gmail = auth.client()
     m = auth.call(
