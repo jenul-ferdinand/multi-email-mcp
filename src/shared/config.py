@@ -14,7 +14,7 @@ USAGE = (
 )
 HOME = os.path.expanduser("~/.config/multi-email-mcp")
 
-ACCOUNT = ATTACHMENTS = ATTACH_DIRS = REAUTH = None
+ACCOUNT = ATTACHMENTS = ATTACH_DIRS = REAUTH = SIGN_IN = None
 PROVIDER = SERVER = None
 READ_ONLY = False
 
@@ -32,7 +32,7 @@ def use(account: str) -> None:
     MULTI_EMAIL_MCP_READ_ONLY and keeps every tool that changes the mailbox
     from being offered.
     """
-    global ACCOUNT, ATTACHMENTS, ATTACH_DIRS, REAUTH, READ_ONLY
+    global ACCOUNT, ATTACHMENTS, ATTACH_DIRS, REAUTH, SIGN_IN, READ_ONLY
     global PROVIDER, SERVER
     asked = account
     if not re.fullmatch(r"(thunderbird:)?[a-z0-9-]+", account):
@@ -52,10 +52,11 @@ def use(account: str) -> None:
     ]
     switch = os.environ.get("MULTI_EMAIL_MCP_READ_ONLY", "")
     READ_ONLY = switch.lower() in ("1", "true", "yes", "on")
-    REAUTH = (
-        f"Sign-in expired or missing. Run: multi-email-mcp {asked} auth "
+    SIGN_IN = (
+        f"Run: multi-email-mcp {asked} auth "
         "(with the same uv command that starts this server)"
     )
+    REAUTH = f"Sign-in expired or missing. {SIGN_IN}"
 
 
 def allowed(path):

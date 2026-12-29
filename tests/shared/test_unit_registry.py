@@ -11,6 +11,7 @@ READ = {
     "get_message",
     "download_attachment",
     "list_labels",
+    "list_filters",
     "get_draft",
     "list_drafts",
     "count_matching",
@@ -24,6 +25,8 @@ PERMANENT = {
     "delete_draft",
     "delete_label",
     "unsubscribe",
+    "create_filter",
+    "delete_filter",
 }
 
 

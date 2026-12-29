@@ -4,6 +4,7 @@ from multi_email_mcp.gmail import (  # noqa: F401
     tools_account,
     tools_attachments,
     tools_drafts,
+    tools_filters,
     tools_labels,
     tools_matching,
     tools_messages,
