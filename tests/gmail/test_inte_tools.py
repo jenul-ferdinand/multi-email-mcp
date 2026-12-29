@@ -5,6 +5,7 @@ Gmail client is faked.
 """
 
 import base64
+from pathlib import Path
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
@@ -125,10 +126,80 @@ def test_download_attachment_refuses_to_save_outside_allowed_folders(
     assert list(ssh.iterdir()) == []
 
 
+def with_files(message_id, *names):
+    """A message with attachments of these names and ids like m1-0."""
+    parts = [
+        {"filename": name, "body": {"attachmentId": f"{message_id}-{i}"}}
+        for i, name in enumerate(names)
+    ]
+    return {"id": message_id, "payload": {"parts": parts}}
+
+
+def test_download_attachments_keeps_every_file_of_one_name(gmail, outbox):
+    gmail.batch |= {
+        "m1": with_files("m1", "bill.pdf", "bill.pdf"),
+        "m1/0": {"data": b64("one")},
+        "m1/1": {"data": b64("two")},
+        "m2": with_files("m2", "bill.pdf"),
+        "m2/0": {"data": b64("three")},
+        "m3": with_files("m3"),
+    }
+    found = tools_attachments.download_attachments(
+        ["m2", "m1", "m2", "m3"], save_dir=str(outbox)
+    )
+    assert [m.id for m in found] == ["m2", "m1", "m3"]
+    assert [m.error for m in found] == [None] * 3
+    assert {
+        f.path: Path(f.path).read_text() for m in found for f in m.files
+    } == {
+        str(outbox / "m2" / "00 bill.pdf"): "three",
+        str(outbox / "m1" / "00 bill.pdf"): "one",
+        str(outbox / "m1" / "01 bill.pdf"): "two",
+    }
+    asked = gmail.users().messages().attachments().get.call_args_list
+    assert [(c.kwargs["messageId"], c.kwargs["id"]) for c in asked] == [
+        ("m2", "m2-0"),
+        ("m1", "m1-0"),
+        ("m1", "m1-1"),
+    ]
+
+
+def test_download_attachments_names_what_it_did_not_save(gmail, outbox):
+    gmail.batch |= {
+        "m1": with_files("m1", "a.pdf", "b.pdf", "c.pdf"),
+        "m1/0": {"data": b64("a")},
+        "m1/2": {"data": b64("c")},
+    }
+    edited = outbox / "m1" / "02 c.pdf"
+    edited.parent.mkdir()
+    edited.write_text("mine")
+    asked = ["m1", "gone"]
+    partly, gone = tools_attachments.download_attachments(asked, str(outbox))
+    assert [Path(f.path).name for f in partly.files] == ["00 a.pdf"]
+    assert partly.error and "01 b.pdf: could not load; 02 c.pdf" in partly.error
+    assert "already exists" in partly.error and edited.read_text() == "mine"
+    assert (gone.files, gone.error) == ([], "could not load")
+
+    gmail.batch["m1/1"] = {"data": b64("b")}
+    (whole,) = tools_attachments.download_attachments(
+        ["m1"], str(outbox), overwrite=True
+    )
+    assert whole.error is None and len(whole.files) == 3
+    assert edited.read_text() == "c"
+
+
+def test_download_attachments_checks_the_folder_before_reading_mail(
+    gmail, outbox, tmp_path
+):
+    with pytest.raises(ToolError, match="outside the folders"):
+        tools_attachments.download_attachments(["m1"], str(tmp_path))
+    gmail.new_batch_http_request.assert_not_called()
+
+
 def test_server_is_named_after_the_account_and_has_every_tool():
     mcp = server.build()
     assert mcp.name == "gmail-test"
-    assert len(registry.tools("gmail")) == 37
+    assert len(registry.tools("gmail")) == 38
 
 
 @pytest.mark.anyio
@@ -149,7 +220,7 @@ async def test_expired_sign_in_tells_the_agent_what_to_run(monkeypatch):
 async def test_read_only_build_registers_only_the_reading_tools(monkeypatch):
     monkeypatch.setattr(config, "READ_ONLY", True)
     tools = await server.build().list_tools()
-    assert len(tools) == 13
+    assert len(tools) == 14
     hints = [tool.annotations for tool in tools]
     assert all(hint and hint.read_only_hint for hint in hints)
     with pytest.raises(ToolError, match="Unknown tool"):

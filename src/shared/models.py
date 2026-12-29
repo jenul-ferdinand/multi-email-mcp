@@ -14,3 +14,12 @@ class SavedAttachment(BaseModel):
     path: str
     size: int
     mime_type: str
+
+
+class SavedMessage(BaseModel):
+    id: str = Field(description="The message the files came with")
+    files: list[SavedAttachment] = []
+    error: str | None = Field(
+        default=None,
+        description="Set when the message or any file of it was not saved",
+    )

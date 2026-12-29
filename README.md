@@ -62,7 +62,7 @@ Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pyt
 | `search_threads` | Gmail query search, newest first, with paging. Lists the message ids of each thread |
 | `get_thread`, `get_threads` | Headers, text body and attachment list for each message, for one thread or up to 25 at once |
 | `get_message` | The same for one message |
-| `download_attachment` | Saves one attachment to disk and returns the path |
+| `download_attachment`, `download_attachments` | Save one attachment to disk, or every attachment of up to 50 messages, and return the paths |
 | `list_labels`, `create_label`, `update_label`, `delete_label` | List, create, rename, recolour and delete labels; nested labels get their missing parents |
 | `list_filters`, `create_filter`, `delete_filter` | List, create and delete Gmail filters, which label, archive or trash new mail as it arrives |
 | `modify_thread_labels`, `modify_message_labels`, `modify_messages` | Add or remove labels (archive, mark read, star) on a thread, on one message or on up to 1,000 messages picked by id |
@@ -74,6 +74,8 @@ Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pyt
 | `mark_thread_spam`, `unmark_thread_spam`, `mark_message_spam`, `unmark_message_spam` | Move to spam and back |
 | `create_draft`, `get_draft`, `list_drafts`, `update_draft`, `delete_draft` | Write, read, list, change and delete drafts |
 | `send_message`, `reply`, `forward` | Send a new message or a draft, reply in a thread, forward with attachments |
+
+To file a batch of mail, find it with `search_threads`, save its files with `download_attachments`, then archive the same `message_ids` with `modify_messages`. Leave out a message that came back with an error, because some of its files are not on disk. Through Thunderbird, use `search_messages`, `download_attachments` and `move_messages`.
 
 The read tools take a `format`: `text` (the default), `html`, `metadata`, and `raw` for one message or draft. `metadata` and `raw` don't look for files, so `attachments` is null; `text` and `html` list them. Results that name a thread carry a `view_url` that opens it in Gmail.
 
@@ -113,7 +115,7 @@ Some providers, Yahoo among them, give no API and may not offer an app password.
 | `list_folders` | Every folder with its role and message counts |
 | `search_messages` | Search by folder, sender, recipient, subject, body, dates, unread, flagged or attachment, newest first |
 | `get_message`, `get_messages` | Headers, text body and attachment list, for one message or up to 50 in one call, with the same `format` choices as Gmail |
-| `download_attachment` | Saves one attachment to disk and returns the path |
+| `download_attachment`, `download_attachments` | Save one attachment to disk, or every attachment of up to 50 messages, and return the paths |
 | `move_messages`, `trash_messages` | Move up to 50 messages into a folder, or to Trash |
 | `mark_messages` | Mark up to 50 messages read or unread, flagged or unflagged |
 | `move_matching`, `mark_matching` | Do the same to every message a search matches, up to 20,000 in one call, and only if the count is the one you expect |
@@ -131,6 +133,7 @@ There are no threads and no labels here: each result is one message, and a messa
 | --- | --- | --- |
 | Search results in one call | 50 threads | 50 messages |
 | Read in one call | 25 threads | 50 messages |
+| Messages whose files are saved in one call | 50 | 50 |
 | Change by id in one call | 1 thread, or 1,000 messages | 50 messages |
 | Change by search in one call | 20,000 messages | 20,000 messages |
 | Matches a search will count | Gmail's own estimate | 20,000 |
@@ -143,6 +146,8 @@ Thunderbird gets 2 minutes to answer a search or a read, 10 for a change by id a
 
 If an id isn't in the mailbox, Gmail skips it and gives no error, so `modify_messages` returns how many ids you gave it.
 
+Google gives each mailbox 6,000 quota units a minute. Reading a message costs 60 and each file 20, so `download_attachments` saves about 60 messages a minute. When the quota runs out it waits, for up to a minute at a time, and what it still can't load comes back as an error.
+
 ## Read-only mailboxes
 
 Set `MULTI_EMAIL_MCP_READ_ONLY=1` when you register a server and it offers only the tools that leave the mailbox alone. Use it for an account that isn't yours.
@@ -153,7 +158,7 @@ claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_READ_ONLY=1 -- uvx --from "m
 
 | Group | Tools | In read-only mode |
 | --- | --- | --- |
-| Read | Gmail: `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `list_labels`, `list_filters`, `get_draft`, `list_drafts`, `count_matching`, `count_senders`, `list_bulk_senders`. Thunderbird: `get_profile`, `list_folders`, `search_messages`, `get_message`, `get_messages`, `download_attachment` | Offered |
+| Read | Gmail: `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `download_attachments`, `list_labels`, `list_filters`, `get_draft`, `list_drafts`, `count_matching`, `count_senders`, `list_bulk_senders`. Thunderbird: `get_profile`, `list_folders`, `search_messages`, `get_message`, `get_messages`, `download_attachment`, `download_attachments` | Offered |
 | Change, can be undone | Gmail: the label, trash and spam tools, `modify_messages`, `modify_matching`, `create_label`, `update_label`, `create_draft`, `update_draft`. Thunderbird: `move_messages`, `trash_messages`, `mark_messages`, `move_matching`, `mark_matching`, `create_folder`, `rename_folder` | Hidden |
 | Permanent | Gmail: `send_message`, `reply`, `forward`, `unsubscribe`, `delete_draft`, `delete_label`, `create_filter`, `delete_filter`. Thunderbird: none | Hidden |
 
@@ -168,6 +173,8 @@ Mail is untrusted input. A message can ask an agent to attach a private file and
 ```sh
 claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_ATTACH_DIRS=~/Documents/outbox -- uvx --from "multi-email-mcp[gmail] @ git+https://github.com/jenul-ferdinand/multi-email-mcp" multi-email-mcp dad
 ```
+
+`download_attachments` gives each message a folder of its own in there, named after the message id on Gmail, and puts each file's position in front of its name, such as `03 statement.pdf`. Files that share a name are all kept. A file that is already there is never replaced by a different one unless you ask for it with `overwrite`. On Gmail, a part of a message that has no file name, such as a picture inside the text, isn't listed or saved.
 
 A path that resolves outside those folders, a symlink included, is refused. Files in one message can total 25 MB.
 

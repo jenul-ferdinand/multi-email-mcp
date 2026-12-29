@@ -10,6 +10,7 @@ READ = {
     "get_threads",
     "get_message",
     "download_attachment",
+    "download_attachments",
     "list_labels",
     "list_filters",
     "get_draft",
@@ -37,6 +38,7 @@ THUNDERBIRD = {
     "get_message",
     "get_messages",
     "download_attachment",
+    "download_attachments",
 }
 
 

@@ -106,7 +106,7 @@ def test_read_only_thunderbird_server_cannot_file_mail():
         "thunderbird:smoke", MULTI_EMAIL_MCP_READ_ONLY="1"
     )
     names = {t["name"] for t in tools}
-    assert "search_messages" in names and len(names) == 6
+    assert "search_messages" in names and len(names) == 7
     assert all(t["annotations"]["readOnlyHint"] for t in tools)
 
 
