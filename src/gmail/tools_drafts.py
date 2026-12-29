@@ -97,7 +97,8 @@ def get_draft(
     """Read one draft: recipients, subject, body and attachment list.
 
     format html adds the HTML source in html_body, metadata returns headers
-    with no body, and raw returns the RFC 822 source in raw.
+    with no body, and raw returns the RFC 822 source in raw. metadata and raw
+    do not look for files, so attachments is null; text lists them.
     """
     gmail = auth.client()
     d = auth.call(

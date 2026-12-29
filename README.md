@@ -74,7 +74,7 @@ Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pyt
 | `create_draft`, `get_draft`, `list_drafts`, `update_draft`, `delete_draft` | Write, read, list, change and delete drafts |
 | `send_message`, `reply`, `forward` | Send a new message or a draft, reply in a thread, forward with attachments |
 
-The read tools take a `format`: `text` (the default), `html`, `metadata`, and `raw` for one message or draft. Results that name a thread carry a `view_url` that opens it in Gmail.
+The read tools take a `format`: `text` (the default), `html`, `metadata`, and `raw` for one message or draft. `metadata` and `raw` don't look for files, so `attachments` is null; `text` and `html` list them. Results that name a thread carry a `view_url` that opens it in Gmail.
 
 Drafts and outgoing mail take an `html_body`, `attachments`, `inline_images` and `include_signature`.
 
