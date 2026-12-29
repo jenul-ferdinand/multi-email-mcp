@@ -1,6 +1,7 @@
 """The Thunderbird tools on canned add-on answers, with no Thunderbird."""
 
 import base64
+from pathlib import Path
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
@@ -113,6 +114,63 @@ def test_download_names_the_choices_when_none_matches(addon):
     addon.answers.append({**HEADER, "attachments": [PART]})
     with pytest.raises(ToolError, match="0: ../../rates.pdf"):
         tools_attachments.download_attachment(HEADER["id"], filename="x.pdf")
+
+
+def content(raw):
+    return {"data": base64.b64encode(raw).decode()}
+
+
+def test_download_attachments_gives_each_message_its_own_folder(addon, outbox):
+    addon.answers += [
+        {**HEADER, "attachments": [PART, PART]},
+        content(b"one"),
+        content(b"two"),
+        {**HEADER, "attachments": [PART]},
+        content(b"three"),
+    ]
+    ids = [HEADER["id"], "<a1@x.test> /Bills", HEADER["id"]]
+    found = tools_attachments.download_attachments(ids, str(outbox))
+    assert [(m.id, m.error) for m in found] == [(ids[0], None), (ids[1], None)]
+    a, b, c = (Path(f.path) for m in found for f in m.files)
+    assert [p.name for p in (a, b, c)] == [
+        "00 rates.pdf",
+        "01 rates.pdf",
+        "00 rates.pdf",
+    ]
+    assert [p.read_bytes() for p in (a, b, c)] == [b"one", b"two", b"three"]
+    assert a.parent == b.parent != c.parent
+    assert a.parent.parent == c.parent.parent == outbox
+
+
+def test_download_attachments_goes_on_after_a_file_it_cannot_get(addon, outbox):
+    addon.answers += [
+        {**HEADER, "attachments": [PART, PART]},
+        ToolError(link.UNFINISHED),
+        content(b"two"),
+        ToolError(f"{link.REFUSED} No such message."),
+    ]
+    partly, gone = tools_attachments.download_attachments(
+        [HEADER["id"], "<gone@x.test> /INBOX"], str(outbox)
+    )
+    assert [Path(f.path).name for f in partly.files] == ["01 rates.pdf"]
+    assert partly.error and partly.error.startswith("00 rates.pdf: Thunderbird")
+    assert gone.files == [] and gone.error
+    assert "No such message" in gone.error
+
+
+def test_download_attachments_stops_when_thunderbird_is_not_there(
+    addon, outbox
+):
+    addon.answers += [
+        {**HEADER, "attachments": [PART, PART]},
+        ToolError("Thunderbird is not answering."),
+    ]
+    with pytest.raises(ToolError, match="not answering"):
+        tools_attachments.download_attachments([HEADER["id"]], str(outbox))
+    assert len(addon.calls) == 2
+    with pytest.raises(ToolError, match="outside the folders"):
+        tools_attachments.download_attachments([HEADER["id"]], "/etc")
+    assert len(addon.calls) == 2
 
 
 def test_list_folders_and_profile_shape_the_answers(addon):

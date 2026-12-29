@@ -35,6 +35,7 @@ THUNDERBIRD = {
     "get_message",
     "get_messages",
     "download_attachment",
+    "download_attachments",
 }
 
 
