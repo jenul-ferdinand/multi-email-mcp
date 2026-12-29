@@ -6,7 +6,9 @@ back. Every request must carry the secret kept in the account's link file,
 so nothing else on the machine can pose as the add-on.
 
 Each Claude Code session starts its own copy of this server, and only one
-can hold the port. The others pass their commands to the one that does.
+can hold the port. The others pass their commands to the one that does. When
+that one closes, a copy waiting on it takes the port over and runs a read
+again. It does not repeat a change, because the add-on may still finish it.
 """
 
 import hmac
@@ -48,6 +50,7 @@ CLOSED = (
     "still running: check the mailbox before repeating it."
 )
 UNKNOWN = "That was not a command this server knows."
+READS = {"profile", "folders", "search", "message", "attachment"}
 POLL = 25
 STEP = 1
 LOOKS = 3
@@ -60,6 +63,7 @@ _taken = threading.Event()
 _answers = queue.Queue()
 _server = None
 _token = b""
+_leftover_ends = 0.0
 
 
 def path():
@@ -182,7 +186,9 @@ def _run(command, args, wait):
     One command runs at a time. A command the add-on never picks up is
     withdrawn, so it cannot run later on its own. The add-on is told how
     long its answer is waited for, and gives the command up after that, so
-    one that Thunderbird never finishes cannot hold up the next.
+    one that Thunderbird never finishes cannot hold up the next. When this
+    copy took over from one that closed, the add-on may still be busy with a
+    read for that one, so the pick-up gets as long as a read can take.
     """
     with _lock:
         job = {
@@ -193,7 +199,7 @@ def _run(command, args, wait):
         }
         _taken.clear()
         _todo.put(job)
-        if not _taken.wait(PICKUP):
+        if not _taken.wait(max(PICKUP, _leftover_ends - time.monotonic())):
             try:
                 _todo.get_nowait()
             except queue.Empty:
@@ -234,8 +240,10 @@ def _copy_closed():
     request without a command at once. A closing copy can drop its calls just
     before its port, so another program is only blamed after a few looks.
     """
+    global _leftover_ends
     for _ in range(LOOKS):
         if listen():
+            _leftover_ends = time.monotonic() + ANSWER
             return True
         try:
             return _post(MARGIN) == {"error": UNKNOWN}
@@ -270,15 +278,25 @@ def _forward(command, args, wait):
     return answer.get("result")
 
 
-def call(command, wait=None, **args):
-    """Have the add-on run one command and return its result.
-
-    wait is how long to give the add-on, for a change to many messages.
-    """
-    wait = ANSWER if wait is None else wait
+def _send(command, args, wait):
     if listen():
         return _run(command, args, wait)
     return _forward(command, args, wait)
+
+
+def call(command, wait=None, **args):
+    """Have the add-on run one command and return its result.
+
+    wait is how long to give the add-on, for a change to many messages. A
+    read whose answer was lost because another copy closed runs once more.
+    """
+    wait = ANSWER if wait is None else wait
+    try:
+        return _send(command, args, wait)
+    except ToolError as e:
+        if command not in READS or str(e) != CLOSED:
+            raise
+    return _send(command, args, wait)
 
 
 def _write(path, raw):
