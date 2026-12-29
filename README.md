@@ -138,6 +138,8 @@ There are no threads and no labels here: each result is one message, and a messa
 
 Thunderbird gets 2 minutes to answer a search or a read, 10 for a change by id and 30 for a change by search. After that its add-on gives the command up and takes the next one, so a search Thunderbird never finishes can't block the rest. The 20,000 figure is what the code allows: a change that large has not been timed against a real mailbox.
 
+If an id isn't in the mailbox, Gmail skips it and gives no error, so `modify_messages` returns how many ids you gave it.
+
 ## Read-only mailboxes
 
 Set `MULTI_EMAIL_MCP_READ_ONLY=1` when you register a server and it offers only the tools that leave the mailbox alone. Use it for an account that isn't yours.
