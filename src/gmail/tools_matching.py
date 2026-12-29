@@ -238,6 +238,29 @@ def count_senders(
     )
 
 
+def _labels(add, remove):
+    """The label part of a change, refusing one with no label in it."""
+    if not add and not remove:
+        raise ToolError("Give a label to add or to remove.")
+    return {"addLabelIds": add or [], "removeLabelIds": remove or []}
+
+
+def _relabel(ids, labels):
+    """Change the labels of messages by id, a thousand to a request."""
+    messages = auth.client().users().messages()
+    for start in range(0, len(ids), IDS_PER_MODIFY):
+        some = ids[start : start + IDS_PER_MODIFY]
+        try:
+            auth.call(
+                messages.batchModify(userId="me", body={"ids": some, **labels})
+            )
+        except ToolError as e:
+            raise ToolError(
+                f"{e}. {start} of {len(ids)} messages were changed before it."
+            ) from e
+    return Changed(messages=len(ids))
+
+
 @changes
 def modify_matching(
     query: Query,
@@ -256,8 +279,7 @@ def modify_matching(
     it search in:trash with include_spam_trash, remove TRASH and add INBOX.
     A search that matches more than 20,000 messages is refused.
     """
-    if not add_label_ids and not remove_label_ids:
-        raise ToolError("Give a label to add or to remove.")
+    labels = _labels(add_label_ids, remove_label_ids)
     ids = _ids(query, include_spam_trash)
     if len(ids) > CAP:
         raise ToolError(
@@ -268,24 +290,7 @@ def modify_matching(
         raise ToolError(
             f"{len(ids)} messages match, not {expected}: nothing was changed."
         )
-    messages = auth.client().users().messages()
-    for start in range(0, len(ids), IDS_PER_MODIFY):
-        try:
-            auth.call(
-                messages.batchModify(
-                    userId="me",
-                    body={
-                        "ids": ids[start : start + IDS_PER_MODIFY],
-                        "addLabelIds": add_label_ids or [],
-                        "removeLabelIds": remove_label_ids or [],
-                    },
-                )
-            )
-        except ToolError as e:
-            raise ToolError(
-                f"{e}. {start} of {len(ids)} messages were changed before it."
-            ) from e
-    return Changed(messages=len(ids))
+    return _relabel(ids, labels)
 
 
 @reads
