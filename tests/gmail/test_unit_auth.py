@@ -78,17 +78,6 @@ def test_sign_in_rejected_mid_request_tells_the_agent_what_to_run():
         auth.call(request)
 
 
-def test_new_sign_in_drops_connections_from_the_old_one(monkeypatch):
-    auth.call(Request())
-    old_pool = auth._pool
-    monkeypatch.setattr(auth, "_creds", None)
-    monkeypatch.setattr(auth.os.path, "isfile", lambda path: True)
-    loader = MagicMock(return_value=MagicMock(valid=True))
-    monkeypatch.setattr(auth.Credentials, "from_authorized_user_file", loader)
-    auth.call(Request())
-    assert auth._pool is not old_pool and auth._pool.qsize() == 1
-
-
 def test_sends_can_turn_retries_off():
     request = Request()
     auth.call(request, retries=0)

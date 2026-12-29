@@ -1,12 +1,15 @@
-"""The saved sign-in and what refreshing it asks Google for."""
+"""The saved sign-in: refreshing it, sharing it between servers, renewing it."""
 
 import json
+import os
+import stat
 from datetime import datetime
 from types import SimpleNamespace
 from urllib.parse import parse_qs
 
 import pytest
 from google.oauth2.credentials import Credentials
+from mcp.server.mcpserver.exceptions import ToolError
 
 from multi_email_mcp.gmail import auth
 from multi_email_mcp.shared import config
@@ -15,7 +18,10 @@ MODIFY = "https://www.googleapis.com/auth/gmail.modify"
 
 
 class Request:
+    """Records the connection auth.call sent it on."""
+
     def execute(self, http=None, num_retries=0):
+        self.http = http
         return "sent"
 
 
@@ -25,9 +31,9 @@ def google(monkeypatch, tmp_path):
 
     sign_in() saves one that has to be refreshed before its first use. As at
     Google, a refresh may name only permissions that were granted, and gets
-    them all when it names none.
+    them all when it names none. meanwhile() runs during the next refresh.
     """
-    google = SimpleNamespace(granted={})
+    google = SimpleNamespace(granted={}, meanwhile=None)
 
     def sign_in(name, *permissions):
         google.granted[name] = permissions
@@ -42,7 +48,14 @@ def google(monkeypatch, tmp_path):
             )
         )
 
+    def saved():
+        with open(auth.token()) as f:
+            return json.load(f)
+
     def refresh(body, **_):
+        during, google.meanwhile = google.meanwhile, None
+        if during:
+            during()
         form = parse_qs(body.decode())
         name = form["refresh_token"][0]
         granted = google.granted[name]
@@ -57,7 +70,7 @@ def google(monkeypatch, tmp_path):
         }
         return SimpleNamespace(status=200, data=json.dumps(answer).encode())
 
-    google.sign_in = sign_in
+    google.sign_in, google.saved = sign_in, saved
     monkeypatch.setattr(config, "HOME", str(tmp_path))
     monkeypatch.setattr(auth, "Request", lambda: refresh)
     return google
@@ -69,3 +82,41 @@ def test_an_older_sign_in_works_after_a_permission_is_added(
     google.sign_in("old", MODIFY)
     monkeypatch.setattr(auth, "SCOPES", [MODIFY, "added later"])
     assert auth.call(Request()) == "sent"
+
+
+def test_a_running_server_moves_to_a_new_sign_in(google):
+    first, second = Request(), Request()
+    google.sign_in("old", MODIFY)
+    auth.call(first)
+    google.sign_in("new", *auth.SCOPES)
+    auth.call(second)
+    assert second.http.credentials.refresh_token == "new"
+    assert second.http is not first.http and auth._pool.qsize() == 1
+    assert google.saved()["refresh_token"] == "new"
+
+
+def test_a_refresh_leaves_a_sign_in_made_meanwhile_alone(google):
+    google.sign_in("old", MODIFY)
+    google.meanwhile = lambda: google.sign_in("new", *auth.SCOPES)
+    auth.call(Request())
+    assert google.saved()["refresh_token"] == "new"
+    later = Request()
+    auth.call(later)
+    assert later.http.credentials.token == "fresh new"
+
+
+def test_a_running_server_stops_when_its_sign_in_is_deleted(google):
+    google.sign_in("old", MODIFY)
+    auth.call(Request())
+    os.remove(auth.token())
+    with pytest.raises(ToolError, match="multi-email-mcp test auth"):
+        auth.call(Request())
+    assert not os.path.exists(auth.token())
+
+
+def test_a_refresh_is_saved_for_the_owner_only(google):
+    google.sign_in("old", MODIFY)
+    auth.call(Request())
+    assert google.saved()["token"] == "fresh old"
+    assert stat.S_IMODE(os.stat(auth.token()).st_mode) == 0o600
+    assert os.listdir(os.path.dirname(auth.token())) == ["test.json"]
