@@ -77,7 +77,7 @@ Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pyt
 
 To file a batch of mail, find it with `search_threads`, save its files with `download_attachments`, then archive the same `message_ids` with `modify_messages`. Leave out a message that came back with an error, because some of its files are not on disk. Through Thunderbird, use `search_messages`, `download_attachments` and `move_messages`.
 
-The read tools take a `format`: `text` (the default), `html`, `metadata`, and `raw` for one message or draft. Results that name a thread carry a `view_url` that opens it in Gmail.
+The read tools take a `format`: `text` (the default), `html`, `metadata`, and `raw` for one message or draft. `metadata` and `raw` don't look for files, so `attachments` is null; `text` and `html` list them. Results that name a thread carry a `view_url` that opens it in Gmail.
 
 Drafts and outgoing mail take an `html_body`, `attachments`, `inline_images` and `include_signature`.
 
@@ -142,11 +142,11 @@ There are no threads and no labels here: each result is one message, and a messa
 | Files attached to one outgoing message | 25 MB | no sending |
 | Mail kept in Trash | 30 days | set by the provider, about 7 days on Yahoo |
 
-Google gives each mailbox 6,000 quota units a minute. Reading a message costs 60 and each file 20, so `download_attachments` saves about 60 messages a minute. When the quota runs out it waits, for up to a minute at a time, and what it still can't load comes back as an error.
-
 Thunderbird gets 2 minutes to answer a search or a read, 10 for a change by id and 30 for a change by search. After that its add-on gives the command up and takes the next one, so a search Thunderbird never finishes can't block the rest. The 20,000 figure is what the code allows: a change that large has not been timed against a real mailbox.
 
 If an id isn't in the mailbox, Gmail skips it and gives no error, so `modify_messages` returns how many ids you gave it.
+
+Google gives each mailbox 6,000 quota units a minute. Reading a message costs 60 and each file 20, so `download_attachments` saves about 60 messages a minute. When the quota runs out it waits, for up to a minute at a time, and what it still can't load comes back as an error.
 
 ## Read-only mailboxes
 

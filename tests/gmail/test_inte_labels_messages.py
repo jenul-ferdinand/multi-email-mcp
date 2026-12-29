@@ -199,9 +199,24 @@ def test_get_message_as_raw_returns_the_source(gmail):
     assert gmail.users().messages().get.call_args.kwargs["format"] == "raw"
 
 
+def test_formats_that_skip_files_do_not_say_there_are_none(gmail):
+    source = base64.urlsafe_b64encode(b"Subject: Rates\r\n\r\nhi").decode()
+    gmail.queue += [
+        {"id": "m1", "payload": {"mimeType": "multipart/mixed"}},
+        {"id": "m1", "raw": source},
+        HTML_MESSAGE,
+    ]
+    assert (
+        tools_messages.get_message("m1", format="metadata").attachments is None
+    )
+    assert tools_messages.get_message("m1", format="raw").attachments is None
+    assert tools_messages.get_message("m1").attachments == []
+
+
 def test_get_thread_passes_the_format_and_links_to_gmail(gmail):
     gmail.queue.append({"id": "1a", "messages": [HTML_MESSAGE]})
     thread = tools_threads.get_thread("1a", format="metadata")
     assert thread.view_url.endswith("authuser=me@x.test#all/thread-f:26")
     assert thread.messages[0].body == ""
+    assert thread.messages[0].attachments is None
     assert gmail.users().threads().get.call_args.kwargs["format"] == "metadata"

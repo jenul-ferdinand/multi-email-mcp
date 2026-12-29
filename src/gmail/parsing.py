@@ -131,7 +131,7 @@ def message(gmail, m, max_chars, format="text"):
             label_ids=m.get("labelIds", []),
             body="",
             truncated=len(text) > max_chars,
-            attachments=[],
+            attachments=None,
             raw=text[:max_chars],
         )
     h = headers(m)
@@ -150,7 +150,9 @@ def message(gmail, m, max_chars, format="text"):
         label_ids=m.get("labelIds", []),
         body=text[:max_chars],
         truncated=len(text) > max_chars or len(shown) > max_chars,
-        attachments=[
+        attachments=None
+        if format == "metadata"
+        else [
             Attachment(
                 index=i,
                 filename=p["filename"],
