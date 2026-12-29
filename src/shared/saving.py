@@ -6,6 +6,7 @@ import re
 from mcp.server.mcpserver.exceptions import ToolError
 
 from multi_email_mcp.shared import config
+from multi_email_mcp.shared.models import SavedAttachment, SavedMessage
 
 LONGEST = 255
 TAIL = 40
@@ -62,3 +63,28 @@ def save(filename, raw, save_dir="", overwrite=False):
     except OSError as e:
         raise ToolError(f"Could not save {path}: {e.strerror}") from e
     return path
+
+
+def save_each(message_id, folder, files, overwrite=False):
+    """Save the files of one message in a folder and say which failed.
+
+    files gives the name, type and content of each in order, with a reason
+    in place of a content that did not load. That order goes in front of the
+    name, so files that share a name are all kept.
+    """
+    saved, failed = [], []
+    for i, (filename, mime_type, content) in enumerate(files):
+        name = f"{i:02d} {_name(filename)}"
+        try:
+            if isinstance(content, str):
+                raise ToolError(content)
+            path = save(name, content, folder, overwrite)
+        except ToolError as e:
+            failed.append(f"{name}: {e}")
+            continue
+        saved.append(
+            SavedAttachment(path=path, size=len(content), mime_type=mime_type)
+        )
+    return SavedMessage(
+        id=message_id, files=saved, error="; ".join(failed) or None
+    )

@@ -10,6 +10,7 @@ READ = {
     "get_threads",
     "get_message",
     "download_attachment",
+    "download_attachments",
     "list_labels",
     "get_draft",
     "list_drafts",
