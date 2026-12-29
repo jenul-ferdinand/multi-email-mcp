@@ -4,7 +4,10 @@ Multi Email MCP runs on your own computer. It has no server of its own, and noth
 
 ## What it can access
 
-The Gmail mailboxes you sign in to, through Google's `gmail.modify` permission. That covers reading mail, labels, Trash, spam, drafts and sending. It cannot delete received mail for good.
+The Gmail mailboxes you sign in to, through two of Google's permissions:
+
+- `gmail.modify` covers reading mail, labels, Trash, spam, drafts and sending. It cannot delete received mail for good.
+- `gmail.settings.filters` covers reading, creating and deleting filters, and none of your other settings.
 
 ## Where your data goes
 
@@ -24,7 +27,7 @@ Both stay on your computer. The server keeps no copy of your mail.
 
 ## Removing access
 
-Delete the account's token file, then remove the app under [third-party access](https://myaccount.google.com/connections) in your Google account.
+Delete the account's token file, then remove the app under [third-party access](https://myaccount.google.com/connections) in your Google account. Filters stay in Gmail and go on working until you delete them.
 
 ## Questions
 
