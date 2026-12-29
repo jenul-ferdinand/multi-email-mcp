@@ -4,9 +4,11 @@ Failures the agent can act on are raised as ToolError: mcp 2.x only passes
 that type's message on, and hides the text of any other exception.
 """
 
+import json
 import os
 import queue
 import sys
+import tempfile
 import threading
 import time
 
@@ -26,10 +28,14 @@ RETRIES = 4
 BATCH = 20
 PAUSES = (0, 2, 4, 8, 12, 12, 12, 12)
 CLIENT = os.path.join(config.HOME, "credentials.json")
-SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
+SCOPES = [
+    "https://www.googleapis.com/auth/gmail.modify",
+    "https://www.googleapis.com/auth/gmail.settings.filters",
+]
 
 _lock = threading.Lock()
 _creds = None
+_loaded = ""
 _service = None
 _address = None
 _pool = queue.LifoQueue()
@@ -40,20 +46,45 @@ def token():
     return os.path.join(config.HOME, "tokens", f"{config.ACCOUNT}.json")
 
 
+def _stored():
+    """What the token file holds, or "" if there is none."""
+    try:
+        with open(token()) as f:
+            return f.read()
+    except FileNotFoundError:
+        return ""
+
+
 def save(creds):
-    os.makedirs(os.path.dirname(token()), mode=0o700, exist_ok=True)
-    fd = os.open(token(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    """Swap in a new token file whole, since other servers may be reading.
+
+    mkstemp makes it readable by its owner only.
+    """
+    folder = os.path.dirname(token())
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    fd, new = tempfile.mkstemp(dir=folder)
     with os.fdopen(fd, "w") as f:
         f.write(creds.to_json())
+    os.replace(new, token())
 
 
 def _credentials():
-    """Load or refresh the stored sign-in. The caller holds _lock."""
-    global _creds, _service, _address, _pool
-    if _creds is None:
-        if not os.path.isfile(token()):
+    """Load or refresh the stored sign-in. The caller holds _lock.
+
+    Every session runs its own server on the same file. So the file is
+    loaded again when it has changed, and a refresh is saved only over the
+    sign-in it came from: a new one must not be lost to an old one.
+
+    It is loaded with no permissions named, so a refresh gets what the
+    account granted. Google refuses one that names anything more.
+    """
+    global _creds, _loaded, _service, _address, _pool
+    stored = _stored()
+    if _creds is None or stored != _loaded:
+        if not stored:
             raise ToolError(config.REAUTH)
-        _creds = Credentials.from_authorized_user_file(token(), SCOPES)
+        _creds = Credentials.from_authorized_user_info(json.loads(stored), [])
+        _loaded = stored
         _service, _address, _pool = None, None, queue.LifoQueue()
     if not _creds.valid:
         try:
@@ -63,7 +94,9 @@ def _credentials():
             raise ToolError(f"{config.REAUTH} ({e})") from e
         except TransportError as e:
             raise ToolError(f"Network error talking to Gmail: {e}") from e
-        save(_creds)
+        if _stored() == _loaded:
+            save(_creds)
+            _loaded = _creds.to_json()
     return _creds
 
 
@@ -98,6 +131,11 @@ def call(request, retries=RETRIES):
     try:
         return request.execute(http=http, **options)
     except HttpError as e:
+        if "insufficient_scope" in e.resp.get("www-authenticate", ""):
+            raise ToolError(
+                "This account was signed in before the server asked for the "
+                f"permission this needs. {config.SIGN_IN}"
+            ) from e
         raise ToolError(f"Gmail API error {e.status_code}: {e.reason}") from e
     except RefreshError as e:
         raise ToolError(f"{config.REAUTH} ({e})") from e
@@ -179,16 +217,27 @@ def sign_in():
     if not os.path.isfile(CLIENT):
         sys.exit(f"missing {CLIENT}")
     flow = InstalledAppFlow.from_client_secrets_file(CLIENT, SCOPES)
-    creds = flow.run_local_server(
-        host="localhost",
-        port=0,
-        open_browser=False,
-        authorization_prompt_message="Open this URL in your browser:\n{url}\n",
-        success_message="Signed in. You can close this tab.",
-        timeout_seconds=600,
-        access_type="offline",
-        prompt="consent",
-    )
+    try:
+        creds = flow.run_local_server(
+            host="localhost",
+            port=0,
+            open_browser=False,
+            authorization_prompt_message=(
+                "Open this URL in your browser and tick every box Google "
+                "shows:\n{url}\n"
+            ),
+            success_message=(
+                "You can close this tab. The terminal says whether you are "
+                "signed in."
+            ),
+            timeout_seconds=600,
+            access_type="offline",
+            prompt="consent",
+        )
+    except Warning as e:
+        sys.exit(
+            f"Not signed in: a box was left unticked. Run this again. ({e})"
+        )
     save(creds)
     profile = (
         build("gmail", "v1", credentials=creds, cache_discovery=False)

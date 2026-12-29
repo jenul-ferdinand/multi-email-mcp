@@ -28,7 +28,7 @@ Do this for each mailbox. Pick a short name for it (e.g., `monash`, `dad`, `mum`
    uvx --from "multi-email-mcp[gmail] @ git+https://github.com/jenul-ferdinand/multi-email-mcp" multi-email-mcp dad auth
    ```
 
-   Open the printed URL and sign in as that account. Its owner has to approve the access. The command prints the address it signed in as, so check it matches the name you gave. Run this again when a tool reports that the sign-in expired.
+   Open the printed URL, sign in as that account and tick every box Google shows. Its owner has to approve the access. The command prints the address it signed in as, so check it matches the name you gave. Run this again when a tool tells you to. Open sessions pick up the new sign-in at their next call.
 
 <br/>
 
@@ -52,7 +52,7 @@ To remove an account, delete its token file and run `claude mcp remove` for its 
 
 ## Development
 
-Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Each provider is a folder in `src/` (`gmail/`, `thunderbird/`) that imports only from `shared/`, never from another provider, and the server loads only the one it was started for. A provider's own libraries go in an extra named after its folder, and the `dev` group includes that extra. `tests/` mirrors those folders. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned data, `test_smoke_*` for starting the real command. The add-on's own script is only run by `tests/thunderbird/test_smoke_live.py`, which is skipped unless you set `MULTI_EMAIL_MCP_LIVE=thunderbird:<account>` with Thunderbird open. `test_smoke_live_changes.py` also needs `MULTI_EMAIL_MCP_LIVE_CHANGES=1`: it moves one inbox message through every changing tool and puts it back. After deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`. After pulling into a clone, restart open sessions, because a sleeping server wakes up on the new code.
+Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pytest`. Each provider is a folder in `src/` (`gmail/`, `thunderbird/`) that imports only from `shared/`, never from another provider, and the server loads only the one it was started for. A provider's own libraries go in an extra named after its folder, and the `dev` group includes that extra. `tests/` mirrors those folders. Tests are named by kind: `test_unit_*` for single functions, `test_inte_*` for whole tools on canned data, `test_smoke_*` for starting the real command. The add-on's own script is only run by `tests/thunderbird/test_smoke_live.py`, which is skipped unless you set `MULTI_EMAIL_MCP_LIVE=thunderbird:<account>` with Thunderbird open. `test_smoke_live_changes.py` also needs `MULTI_EMAIL_MCP_LIVE_CHANGES=1`: it moves one inbox message through every changing tool and puts it back. After deleting `build/`, run `uv sync --reinstall-package multi-email-mcp`. After pulling into a clone, run `uv sync` and restart open sessions, because a sleeping server wakes up on the new code.
 
 ## Tools
 
@@ -64,6 +64,7 @@ Before committing, run `uv run ruff format`, `uv run ruff check` and `uv run pyt
 | `get_message` | The same for one message |
 | `download_attachment` | Saves one attachment to disk and returns the path |
 | `list_labels`, `create_label`, `update_label`, `delete_label` | List, create, rename, recolour and delete labels; nested labels get their missing parents |
+| `list_filters`, `create_filter`, `delete_filter` | List, create and delete Gmail filters, which label, archive or trash new mail as it arrives |
 | `modify_thread_labels`, `modify_message_labels` | Add or remove labels (archive, mark read, star) on a thread or on one message |
 | `count_matching`, `count_senders` | Count the messages a search matches, exactly, and who sent them |
 | `modify_matching` | Add or remove labels on every message a search matches (trash, archive, mark read), once the count you pass agrees |
@@ -78,7 +79,9 @@ The read tools take a `format`: `text` (the default), `html`, `metadata`, and `r
 
 Drafts and outgoing mail take an `html_body`, `attachments`, `inline_images` and `include_signature`.
 
-`send_message`, `reply` and `forward` send straight away and can't be undone. The server can't delete received mail for good, only move it to Trash. Deleting a draft or a label is permanent.
+`send_message`, `reply` and `forward` send straight away and can't be undone. The server can't delete received mail for good, only move it to Trash. Deleting a draft, a label or a filter is permanent.
+
+A filter works on new mail until you delete it, with or without this server running. What it moves to Trash, Gmail deletes after 30 days. `create_filter` takes a Gmail search, so you can try one with `count_matching` first. It can't forward mail. If you signed an account in before these tools existed, sign it in again to create or delete filters. Its other tools work without that.
 
 `unsubscribe` can't be undone either. It only works for a sender whose newest message has a one-click header ([RFC 8058](https://www.rfc-editor.org/rfc/rfc8058)). It opens no links and sends no mail, so the other senders are left for you to do by hand.
 
@@ -148,13 +151,13 @@ claude mcp add -s user gmail-dad -e MULTI_EMAIL_MCP_READ_ONLY=1 -- uvx --from "m
 
 | Group | Tools | In read-only mode |
 | --- | --- | --- |
-| Read | Gmail: `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `list_labels`, `get_draft`, `list_drafts`, `count_matching`, `count_senders`, `list_bulk_senders`. Thunderbird: `get_profile`, `list_folders`, `search_messages`, `get_message`, `get_messages`, `download_attachment` | Offered |
+| Read | Gmail: `get_profile`, `search_threads`, `get_thread`, `get_threads`, `get_message`, `download_attachment`, `list_labels`, `list_filters`, `get_draft`, `list_drafts`, `count_matching`, `count_senders`, `list_bulk_senders`. Thunderbird: `get_profile`, `list_folders`, `search_messages`, `get_message`, `get_messages`, `download_attachment` | Offered |
 | Change, can be undone | Gmail: the label, trash and spam tools, `modify_matching`, `create_label`, `update_label`, `create_draft`, `update_draft`. Thunderbird: `move_messages`, `trash_messages`, `mark_messages`, `move_matching`, `mark_matching`, `create_folder`, `rename_folder` | Hidden |
-| Permanent | Gmail: `send_message`, `reply`, `forward`, `unsubscribe`, `delete_draft`, `delete_label`. Thunderbird: none | Hidden |
+| Permanent | Gmail: `send_message`, `reply`, `forward`, `unsubscribe`, `delete_draft`, `delete_label`, `create_filter`, `delete_filter`. Thunderbird: none | Hidden |
 
-Each tool also tells the client which group it is in, through MCP's read-only and destructive hints, so a client can ask before the ones that send, unsubscribe or delete.
+Each tool also tells the client which group it is in, through MCP's read-only and destructive hints, so a client can ask before the ones that send, unsubscribe, delete or create a filter.
 
-Read-only mode limits what an agent is offered. The sign-in still holds Google's `gmail.modify` permission, and the Thunderbird add-on keeps its permission to move mail, so keep the token and link files as private as before.
+Read-only mode limits what an agent is offered. The sign-in still holds Google's `gmail.modify` and `gmail.settings.filters` permissions, and the Thunderbird add-on keeps its permission to move mail, so keep the token and link files as private as before.
 
 ## Files in and out
 

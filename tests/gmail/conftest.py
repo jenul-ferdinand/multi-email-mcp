@@ -14,6 +14,7 @@ from multi_email_mcp.gmail import auth
 def signed_out(monkeypatch):
     """Every Gmail test starts with no cached sign-in."""
     monkeypatch.setattr(auth, "_creds", None)
+    monkeypatch.setattr(auth, "_loaded", "")
     monkeypatch.setattr(auth, "_service", None)
     monkeypatch.setattr(auth, "_address", None)
     monkeypatch.setattr(auth, "_pool", queue.LifoQueue())
