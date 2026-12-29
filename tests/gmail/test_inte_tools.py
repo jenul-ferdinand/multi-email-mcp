@@ -127,7 +127,7 @@ def test_download_attachment_refuses_to_save_outside_allowed_folders(
 def test_server_is_named_after_the_account_and_has_every_tool():
     mcp = server.build()
     assert mcp.name == "gmail-test"
-    assert len(registry.tools("gmail")) == 34
+    assert len(registry.tools("gmail")) == 36
 
 
 @pytest.mark.anyio

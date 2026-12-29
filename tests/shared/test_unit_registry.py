@@ -25,6 +25,8 @@ PERMANENT = {
     "delete_draft",
     "delete_label",
     "unsubscribe",
+    "create_filter",
+    "delete_filter",
 }
 
 

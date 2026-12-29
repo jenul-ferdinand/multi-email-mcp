@@ -1,8 +1,13 @@
 """Tools for Gmail's filters, which act on new mail as it arrives."""
 
+from typing import Annotated
+
+from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import Field
+
 from multi_email_mcp.gmail import auth
-from multi_email_mcp.gmail.models import Filter
-from multi_email_mcp.shared.registry import reads
+from multi_email_mcp.gmail.models import Deleted, Filter
+from multi_email_mcp.shared.registry import permanent, reads
 
 CRITERIA = {
     "from": "from:({})",
@@ -48,3 +53,63 @@ def list_filters() -> list[Filter]:
         auth.client().users().settings().filters().list(userId="me")
     )
     return [_filter(x) for x in found.get("filter", [])]
+
+
+@permanent
+def create_filter(
+    query: Annotated[str, Field(pattern=r"\S")],
+    add_label_ids: list[str] | None = None,
+    remove_label_ids: list[str] | None = None,
+) -> Filter:
+    """Create a Gmail filter, which acts on new mail until it is deleted.
+
+    It goes on working when nobody is looking, so only call this when the
+    user asked for this filter. query is a Gmail search, such as
+    from:shop.test or subject:invoice has:attachment. Run count_senders with
+    it first to see whose mail the filter would catch. Leave out in:, is:,
+    label: and dates, which are for mail that is already here.
+
+    Block a sender: add TRASH, which Gmail empties after 30 days. Archive:
+    remove INBOX. Mark read: remove UNREAD. Star: add STARRED. Keep out of
+    Spam: remove SPAM. Use list_labels for the user's own labels, of which
+    a filter can add one.
+
+    Mail that is already here stays as it is: change it with
+    modify_matching. Gmail cannot edit a filter, so to change one create the
+    new one and delete the old. Forwarding is only set up in Gmail itself.
+    """
+    if not add_label_ids and not remove_label_ids:
+        raise ToolError("Give a label to add or to remove.")
+    made = auth.call(
+        auth.client()
+        .users()
+        .settings()
+        .filters()
+        .create(
+            userId="me",
+            body={
+                "criteria": {"query": query},
+                "action": {
+                    "addLabelIds": add_label_ids or [],
+                    "removeLabelIds": remove_label_ids or [],
+                },
+            },
+        )
+    )
+    return _filter(made)
+
+
+@permanent
+def delete_filter(filter_id: str) -> Deleted:
+    """Delete a Gmail filter for good.
+
+    New mail is no longer caught. What the filter did to earlier mail stays.
+    """
+    auth.call(
+        auth.client()
+        .users()
+        .settings()
+        .filters()
+        .delete(userId="me", id=filter_id)
+    )
+    return Deleted(id=filter_id)
