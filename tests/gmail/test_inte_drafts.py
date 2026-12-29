@@ -108,3 +108,4 @@ def test_get_draft_passes_the_format_to_gmail(gmail):
     got = tools_drafts.get_draft("d1", format="metadata")
     assert gmail.users().drafts().get.call_args.kwargs["format"] == "metadata"
     assert (got.message.subject, got.message.body) == ("Hi", "")
+    assert got.message.attachments is None

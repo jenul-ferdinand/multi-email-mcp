@@ -116,7 +116,9 @@ class Message(BaseModel):
         default=False,
         description="True when body was cut at max_chars_per_message",
     )
-    attachments: list[Attachment]
+    attachments: list[Attachment] | None = Field(
+        description="Null when format is metadata or raw: not looked for"
+    )
     html_body: str = Field(
         default="", description="HTML source, filled when format is html"
     )
