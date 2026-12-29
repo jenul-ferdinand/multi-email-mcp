@@ -53,6 +53,26 @@ def addon(found, answer):
     threading.Thread(target=run, daemon=True).start()
 
 
+def closing_copy(found, then=lambda: None, late=False):
+    """Hold the port as another copy would, and close while a call waits.
+
+    A late one hangs up on the call first and gives up the port only when it
+    is asked again.
+    """
+    holder = socket.create_server(("127.0.0.1", found["port"]))
+
+    def run():
+        if late:
+            holder.accept()[0].close()
+        peer, _ = holder.accept()
+        peer.recv(65536)
+        holder.close()
+        then()
+        peer.close()
+
+    threading.Thread(target=run, daemon=True).start()
+
+
 def test_sign_in_writes_private_files_and_a_complete_addon(found, tmp_path):
     folder = tmp_path / "thunderbird"
     for name in ("test.json", "test.xpi"):
@@ -145,11 +165,38 @@ def test_a_second_copy_passes_its_commands_to_the_first(found, monkeypatch):
     monkeypatch.setattr(link, "_server", owner)
 
 
-def test_a_port_held_by_another_program_is_reported(found):
+@pytest.mark.parametrize("late", [False, True])
+def test_a_change_is_not_repeated_when_the_copy_passing_it_on_closes(
+    found, monkeypatch, late
+):
+    monkeypatch.setattr(link, "_run", lambda *job: pytest.fail("ran again"))
+    closing_copy(found, late=late)
+    with pytest.raises(ToolError, match="closed before .* check the mailbox"):
+        link.call("move", ids=["x"], folder="/Bills")
+
+
+def test_a_copy_that_took_the_port_over_is_not_blamed(found):
+    heirs = []
+
+    def take_over():
+        link.listen()
+        heirs.append(link._server)
+        link._server = None
+
+    closing_copy(found, take_over)
+    with pytest.raises(ToolError, match="closed before the answer came"):
+        link.call("move", ids=["x"], folder="/Bills")
+    assert not link.busy()
+    link._server = heirs[0]
+
+
+@pytest.mark.parametrize("said", [b"not http\r\n\r\n", b""])
+def test_a_port_held_by_another_program_is_reported(found, said):
     def babble(listener):
-        peer, _ = listener.accept()
-        peer.sendall(b"not http\r\n\r\n")
-        peer.close()
+        while True:
+            peer, _ = listener.accept()
+            peer.sendall(said)
+            peer.close()
 
     with socket.socket() as other:
         other.bind(("127.0.0.1", found["port"]))

@@ -21,6 +21,7 @@ import socket
 import stat
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -41,8 +42,15 @@ UNFINISHED = (
     "Thunderbird has not answered yet. If this was a change it "
     "may still be running: search again before repeating it."
 )
+CLOSED = (
+    "Another session was passing this on to Thunderbird and closed before "
+    "the answer came. A read is safe to repeat. A change may be done or "
+    "still running: check the mailbox before repeating it."
+)
+UNKNOWN = "That was not a command this server knows."
 POLL = 25
 STEP = 1
+LOOKS = 3
 LIMIT = 64 * 1024 * 1024
 
 _lock = threading.Lock()
@@ -104,7 +112,7 @@ class _Handler(BaseHTTPRequestHandler):
         except ToolError as e:
             return {"error": str(e)}
         except (KeyError, TypeError, ValueError):
-            return {"error": "That was not a command this server knows."}
+            return {"error": UNKNOWN}
 
     def _gone(self):
         """True once the add-on has hung up, as when Thunderbird closes."""
@@ -208,34 +216,54 @@ def _run(command, args, wait):
         return answer.get("result")
 
 
+def _post(patience, **body):
+    """Ask the copy of this server that holds the port, and read its answer."""
+    found = settings()
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{found['port']}/call",
+        data=json.dumps({"token": found["token"], **body}).encode(),
+    )
+    with urllib.request.urlopen(request, timeout=patience) as reply:
+        return json.loads(reply.read())
+
+
+def _copy_closed():
+    """Whether a lost answer means that a copy of this server closed.
+
+    Then the port is free, or another copy has it by now and answers a
+    request without a command at once. A closing copy can drop its calls just
+    before its port, so another program is only blamed after a few looks.
+    """
+    for _ in range(LOOKS):
+        if listen():
+            return True
+        try:
+            return _post(MARGIN) == {"error": UNKNOWN}
+        except (OSError, ValueError, http.client.HTTPException):
+            time.sleep(STEP)
+    return False
+
+
 def _forward(command, args, wait):
     """Pass one command to the copy of this server that holds the port.
 
     It waits a little longer than that copy does, so that copy's own
     account of a slow answer is the one reported.
     """
-    found = settings()
-    body = {
-        "token": found["token"],
-        "command": command,
-        "args": args,
-        "wait": wait,
-    }
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{found['port']}/call", data=json.dumps(body).encode()
-    )
     try:
-        patience = PICKUP + wait + MARGIN
-        with urllib.request.urlopen(request, timeout=patience) as reply:
-            answer = json.loads(reply.read())
+        answer = _post(
+            PICKUP + wait + MARGIN, command=command, args=args, wait=wait
+        )
     except TimeoutError:
         raise ToolError(UNFINISHED) from None
     except (OSError, ValueError, http.client.HTTPException) as e:
         if isinstance(getattr(e, "reason", None), TimeoutError):
             raise ToolError(UNFINISHED) from None
+        if _copy_closed():
+            raise ToolError(CLOSED) from None
         raise ToolError(
-            f"Port {found['port']} is held by something that is not this "
-            f"server: {e}"
+            f"Port {settings()['port']} is held by something that is not "
+            f"this server: {e}"
         ) from e
     if "error" in answer:
         raise ToolError(answer["error"])
