@@ -48,12 +48,16 @@ def save(creds):
 
 
 def _credentials():
-    """Load or refresh the stored sign-in. The caller holds _lock."""
+    """Load or refresh the stored sign-in. The caller holds _lock.
+
+    It is loaded with no permissions named, so a refresh gets what the
+    account granted. Google refuses one that names anything more.
+    """
     global _creds, _service, _address, _pool
     if _creds is None:
         if not os.path.isfile(token()):
             raise ToolError(config.REAUTH)
-        _creds = Credentials.from_authorized_user_file(token(), SCOPES)
+        _creds = Credentials.from_authorized_user_file(token(), [])
         _service, _address, _pool = None, None, queue.LifoQueue()
     if not _creds.valid:
         try:
