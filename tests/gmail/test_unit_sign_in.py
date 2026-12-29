@@ -23,7 +23,7 @@ MODIFY = "https://www.googleapis.com/auth/gmail.modify"
 class Request:
     """Records the connection auth.call sent it on."""
 
-    def execute(self, http=None, num_retries=0):
+    def execute(self, http, num_retries=0):
         self.http = http
         return "sent"
 
@@ -118,11 +118,21 @@ def test_a_running_server_stops_when_its_sign_in_is_deleted(google):
 
 
 def test_a_refresh_is_saved_for_the_owner_only(google):
+    first, second = Request(), Request()
     google.sign_in("old", MODIFY)
-    auth.call(Request())
+    auth.call(first)
+    auth.call(second)
+    assert second.http is first.http
     assert google.saved()["token"] == "fresh old"
     assert stat.S_IMODE(os.stat(auth.token()).st_mode) == 0o600
     assert os.listdir(os.path.dirname(auth.token())) == ["test.json"]
+
+
+def test_a_save_that_fails_leaves_the_sign_in_there_was(google):
+    google.sign_in("old", MODIFY)
+    with pytest.raises(AttributeError):
+        auth.save(None)
+    assert google.saved()["refresh_token"] == "old"
 
 
 def test_a_box_left_unticked_keeps_the_sign_in_there_was(
