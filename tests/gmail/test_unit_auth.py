@@ -78,6 +78,14 @@ def test_sign_in_rejected_mid_request_tells_the_agent_what_to_run():
         auth.call(request)
 
 
+def test_a_missing_permission_tells_the_agent_what_to_run():
+    refusal = 'Bearer realm="https://x.test/", error="insufficient_scope"'
+    response = httplib2.Response({"status": 403, "www-authenticate": refusal})
+    request = Request(error=HttpError(response, b"{}"))
+    with pytest.raises(ToolError, match="permission.*test auth"):
+        auth.call(request)
+
+
 def test_sends_can_turn_retries_off():
     request = Request()
     auth.call(request, retries=0)

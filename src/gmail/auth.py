@@ -28,7 +28,10 @@ RETRIES = 4
 BATCH = 20
 PAUSES = (0, 2, 4, 8, 12, 12, 12, 12)
 CLIENT = os.path.join(config.HOME, "credentials.json")
-SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
+SCOPES = [
+    "https://www.googleapis.com/auth/gmail.modify",
+    "https://www.googleapis.com/auth/gmail.settings.filters",
+]
 
 _lock = threading.Lock()
 _creds = None
@@ -128,6 +131,11 @@ def call(request, retries=RETRIES):
     try:
         return request.execute(http=http, **options)
     except HttpError as e:
+        if "insufficient_scope" in e.resp.get("www-authenticate", ""):
+            raise ToolError(
+                "This account was signed in before the server asked for the "
+                f"permission this needs. {config.SIGN_IN}"
+            ) from e
         raise ToolError(f"Gmail API error {e.status_code}: {e.reason}") from e
     except RefreshError as e:
         raise ToolError(f"{config.REAUTH} ({e})") from e
@@ -209,16 +217,27 @@ def sign_in():
     if not os.path.isfile(CLIENT):
         sys.exit(f"missing {CLIENT}")
     flow = InstalledAppFlow.from_client_secrets_file(CLIENT, SCOPES)
-    creds = flow.run_local_server(
-        host="localhost",
-        port=0,
-        open_browser=False,
-        authorization_prompt_message="Open this URL in your browser:\n{url}\n",
-        success_message="Signed in. You can close this tab.",
-        timeout_seconds=600,
-        access_type="offline",
-        prompt="consent",
-    )
+    try:
+        creds = flow.run_local_server(
+            host="localhost",
+            port=0,
+            open_browser=False,
+            authorization_prompt_message=(
+                "Open this URL in your browser and tick every box Google "
+                "shows:\n{url}\n"
+            ),
+            success_message=(
+                "You can close this tab. The terminal says whether you are "
+                "signed in."
+            ),
+            timeout_seconds=600,
+            access_type="offline",
+            prompt="consent",
+        )
+    except Warning as e:
+        sys.exit(
+            f"Not signed in: a box was left unticked. Run this again. ({e})"
+        )
     save(creds)
     profile = (
         build("gmail", "v1", credentials=creds, cache_discovery=False)

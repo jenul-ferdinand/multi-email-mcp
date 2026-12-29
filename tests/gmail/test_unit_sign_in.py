@@ -5,11 +5,14 @@ import os
 import stat
 from datetime import datetime
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 from urllib.parse import parse_qs
 
 import pytest
 from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
 from mcp.server.mcpserver.exceptions import ToolError
+from requests_oauthlib import OAuth2Session
 
 from multi_email_mcp.gmail import auth
 from multi_email_mcp.shared import config
@@ -120,3 +123,24 @@ def test_a_refresh_is_saved_for_the_owner_only(google):
     assert google.saved()["token"] == "fresh old"
     assert stat.S_IMODE(os.stat(auth.token()).st_mode) == 0o600
     assert os.listdir(os.path.dirname(auth.token())) == ["test.json"]
+
+
+def test_a_box_left_unticked_keeps_the_sign_in_there_was(
+    google, monkeypatch, tmp_path
+):
+    client = {"client_id": "id", "client_secret": "secret"}
+    client |= {"auth_uri": "https://x.test/", "token_uri": "https://x.test/"}
+    (tmp_path / "client").write_text(json.dumps({"installed": client}))
+    answer = MagicMock(status_code=200)
+    answer.text = json.dumps({"access_token": "new", "scope": MODIFY})
+    monkeypatch.setattr(auth, "CLIENT", str(tmp_path / "client"))
+    monkeypatch.setattr(OAuth2Session, "request", lambda *_, **__: answer)
+    monkeypatch.setattr(
+        InstalledAppFlow,
+        "run_local_server",
+        lambda flow, **_: flow.fetch_token(code="approved"),
+    )
+    google.sign_in("old", MODIFY)
+    with pytest.raises(SystemExit, match="a box was left unticked"):
+        auth.sign_in()
+    assert google.saved()["refresh_token"] == "old"
