@@ -1,4 +1,4 @@
-"""Tools that count and change every message a search matches.
+"""Tools that count and change what a search matches, or a list of messages.
 
 The last two list who sends the bulk mail and unsubscribe from it.
 """
@@ -291,6 +291,27 @@ def modify_matching(
             f"{len(ids)} messages match, not {expected}: nothing was changed."
         )
     return _relabel(ids, labels)
+
+
+@changes
+def modify_messages(
+    message_ids: Annotated[
+        list[str], Field(min_length=1, max_length=IDS_PER_MODIFY)
+    ],
+    add_label_ids: list[str] | None = None,
+    remove_label_ids: list[str] | None = None,
+) -> Changed:
+    """Add or remove labels on up to 1,000 messages picked by id.
+
+    Give the message_ids that search_threads lists, or the ids of single
+    messages. The id of a thread stands for its first message only. Archive:
+    remove INBOX. Mark read: remove UNREAD. Trash: add TRASH, which Gmail
+    empties after 30 days. To undo, reverse the labels on the same ids.
+    Trashing also takes a message out of the inbox, so to undo it remove
+    TRASH and add INBOX.
+    """
+    labels = _labels(add_label_ids, remove_label_ids)
+    return _relabel(list(dict.fromkeys(message_ids)), labels)
 
 
 @reads
