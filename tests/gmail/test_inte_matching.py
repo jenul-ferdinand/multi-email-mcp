@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
+from multi_email_mcp import server
 from multi_email_mcp.gmail import auth, tools_matching
 
 
@@ -241,6 +242,43 @@ def test_modify_matching_says_how_far_it_got_when_gmail_fails(gmail, mailbox):
     ]
     with pytest.raises(ToolError, match="1000 of 1001 messages were changed"):
         tools_matching.modify_matching("shop", 1001, add_label_ids=["TRASH"])
+
+
+def test_modify_messages_changes_only_the_messages_it_is_given(gmail):
+    gmail.queue.append("")
+    result = tools_matching.modify_messages(
+        ["m2", "m1", "m2"], ["Label_1"], ["INBOX"]
+    )
+    assert result.messages == 2
+    batch_modify(gmail).assert_called_once_with(
+        userId="me",
+        body={
+            "ids": ["m2", "m1"],
+            "addLabelIds": ["Label_1"],
+            "removeLabelIds": ["INBOX"],
+        },
+    )
+
+
+def test_modify_messages_needs_a_label(gmail):
+    with pytest.raises(ToolError, match="label"):
+        tools_matching.modify_messages(["m1"])
+    assert gmail.retries == []
+
+
+def test_modify_messages_says_that_a_refused_change_did_nothing(gmail):
+    gmail.queue.append(ToolError("Gmail API error 400: Invalid label: Tax"))
+    with pytest.raises(ToolError, match="Invalid label: Tax. 0 of 2 messages"):
+        tools_matching.modify_messages(["m1", "m2"], ["Tax"])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("ids", [[], ["m1"] * 1001])
+async def test_modify_messages_takes_one_to_a_thousand_ids(gmail, ids):
+    asked = {"message_ids": ids, "remove_label_ids": ["INBOX"]}
+    with pytest.raises(ToolError, match="message_ids"):
+        await server.build().call_tool("modify_messages", asked)
+    assert gmail.retries == []
 
 
 @pytest.fixture

@@ -1,4 +1,4 @@
-"""Tools that count and change every message a search matches.
+"""Tools that count and change what a search matches, or a list of messages.
 
 The last two list who sends the bulk mail and unsubscribe from it.
 """
@@ -238,6 +238,29 @@ def count_senders(
     )
 
 
+def _labels(add, remove):
+    """The label part of a change, refusing one with no label in it."""
+    if not add and not remove:
+        raise ToolError("Give a label to add or to remove.")
+    return {"addLabelIds": add or [], "removeLabelIds": remove or []}
+
+
+def _relabel(ids, labels):
+    """Change the labels of messages by id, a thousand to a request."""
+    messages = auth.client().users().messages()
+    for start in range(0, len(ids), IDS_PER_MODIFY):
+        some = ids[start : start + IDS_PER_MODIFY]
+        try:
+            auth.call(
+                messages.batchModify(userId="me", body={"ids": some, **labels})
+            )
+        except ToolError as e:
+            raise ToolError(
+                f"{e}. {start} of {len(ids)} messages were changed before it."
+            ) from e
+    return Changed(messages=len(ids))
+
+
 @changes
 def modify_matching(
     query: Query,
@@ -256,8 +279,7 @@ def modify_matching(
     it search in:trash with include_spam_trash, remove TRASH and add INBOX.
     A search that matches more than 20,000 messages is refused.
     """
-    if not add_label_ids and not remove_label_ids:
-        raise ToolError("Give a label to add or to remove.")
+    labels = _labels(add_label_ids, remove_label_ids)
     ids = _ids(query, include_spam_trash)
     if len(ids) > CAP:
         raise ToolError(
@@ -268,24 +290,29 @@ def modify_matching(
         raise ToolError(
             f"{len(ids)} messages match, not {expected}: nothing was changed."
         )
-    messages = auth.client().users().messages()
-    for start in range(0, len(ids), IDS_PER_MODIFY):
-        try:
-            auth.call(
-                messages.batchModify(
-                    userId="me",
-                    body={
-                        "ids": ids[start : start + IDS_PER_MODIFY],
-                        "addLabelIds": add_label_ids or [],
-                        "removeLabelIds": remove_label_ids or [],
-                    },
-                )
-            )
-        except ToolError as e:
-            raise ToolError(
-                f"{e}. {start} of {len(ids)} messages were changed before it."
-            ) from e
-    return Changed(messages=len(ids))
+    return _relabel(ids, labels)
+
+
+@changes
+def modify_messages(
+    message_ids: Annotated[
+        list[str], Field(min_length=1, max_length=IDS_PER_MODIFY)
+    ],
+    add_label_ids: list[str] | None = None,
+    remove_label_ids: list[str] | None = None,
+) -> Changed:
+    """Add or remove labels on up to 1,000 messages picked by id.
+
+    Give the message_ids that search_threads lists, or the ids of single
+    messages. The id of a thread stands for its first message only. An id
+    that is not in this mailbox is skipped with no error, and the count
+    returned includes it. Archive: remove INBOX. Mark read: remove UNREAD.
+    Trash: add TRASH, which Gmail empties after 30 days. To undo, reverse
+    the labels on the same ids. Trashing also takes a message out of the
+    inbox, so to undo it remove TRASH and add INBOX.
+    """
+    labels = _labels(add_label_ids, remove_label_ids)
+    return _relabel(list(dict.fromkeys(message_ids)), labels)
 
 
 @reads
