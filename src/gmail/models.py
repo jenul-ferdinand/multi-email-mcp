@@ -138,6 +138,16 @@ class Label(BaseModel):
     color: str = Field(default="", description="Background colour, as hex")
 
 
+class Filter(BaseModel):
+    id: str
+    query: str = Field(description="Gmail search for the mail it acts on")
+    add_label_ids: list[str] = []
+    remove_label_ids: list[str] = []
+    forward: str = Field(
+        default="", description="Address it forwards mail to, if it does"
+    )
+
+
 class ThreadLabels(BaseModel):
     id: str
     label_ids: list[str]
