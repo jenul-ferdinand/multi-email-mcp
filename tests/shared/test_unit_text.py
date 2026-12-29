@@ -41,6 +41,11 @@ def test_html_to_text_keeps_cells_and_blocks_apart(html, plain):
     assert text.html_to_text(html) == plain
 
 
+def test_html_to_text_reads_a_page_that_leaves_its_head_open():
+    page = "<head><title>Rates</title><body><p>Due soon"
+    assert text.html_to_text(page) == "Due soon"
+
+
 def test_local_time_is_to_the_minute_with_an_offset():
     stamp = text.local_time(1700000000000)
     assert len(stamp) == len("2023-11-15T09:13+11:00")

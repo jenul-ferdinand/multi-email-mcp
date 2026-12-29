@@ -54,7 +54,7 @@ class _Text(HTMLParser):
         self.out, self.skip, self.href = [], 0, None
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style", "head"):
+        if tag in ("script", "style", "title"):
             self.skip += 1
         if tag in self.BLOCK:
             self.out.append("\n")
@@ -64,7 +64,7 @@ class _Text(HTMLParser):
             self.href = dict(attrs).get("href")
 
     def handle_endtag(self, tag):
-        if tag in ("script", "style", "head") and self.skip:
+        if tag in ("script", "style", "title") and self.skip:
             self.skip -= 1
         if tag in self.BLOCK:
             self.out.append(BLOCK_END)
