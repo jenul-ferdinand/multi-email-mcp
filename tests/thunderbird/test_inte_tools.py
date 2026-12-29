@@ -1,13 +1,14 @@
 """The Thunderbird tools on canned add-on answers, with no Thunderbird."""
 
 import base64
+import inspect
 from pathlib import Path
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
 from multi_email_mcp import server
-from multi_email_mcp.shared import config
+from multi_email_mcp.shared import config, registry
 from multi_email_mcp.thunderbird import (
     link,
     tools_account,
@@ -211,6 +212,25 @@ def test_mark_needs_a_state_and_returns_the_messages(addon):
         "read": False,
         "flagged": None,
     }
+
+
+@pytest.mark.parametrize("tool", registry.tools("thunderbird"))
+def test_only_the_commands_of_reading_tools_may_run_again(addon, tool):
+    given = {
+        "message_id": HEADER["id"],
+        "message_ids": [HEADER["id"]],
+        "where": Filter(folder="/INBOX"),
+        "folder": "/Bills",
+        "name": "Bills",
+        "expected": 1,
+        "read": True,
+    }
+    takes = inspect.signature(tool).parameters
+    addon.answers.append(ToolError("stop"))
+    with pytest.raises(ToolError, match="stop"):
+        tool(**{name: given[name] for name in takes if name in given})
+    command, _ = addon.calls[0]
+    assert (command in link.READS) is (registry.KINDS[tool] == "read")
 
 
 @pytest.mark.parametrize("name", ["", "  ", "a/b"])

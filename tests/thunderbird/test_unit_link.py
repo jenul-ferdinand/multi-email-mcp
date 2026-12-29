@@ -31,6 +31,7 @@ def found(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "HOME", str(tmp_path))
     monkeypatch.setattr("builtins.input", lambda prompt: "me@x.test")
     monkeypatch.setattr(link, "_server", None)
+    monkeypatch.setattr(link, "_leftover_ends", 0.0)
     monkeypatch.setattr(link, "STEP", 0.05)
     link.sign_in()
     yield json.loads((tmp_path / "thunderbird" / "test.json").read_text())
@@ -39,16 +40,43 @@ def found(tmp_path, monkeypatch):
         link._server.server_close()
 
 
-def addon(found, answer):
-    """Take one job as the add-on would and answer it."""
+def addon(found, answer, after=0.0):
+    """Take one job as the add-on would, trying until it can, and answer it."""
 
     def run():
-        _, job = post(found["port"], "/next", {"token": found["token"]})
+        time.sleep(after)
+        job = None
+        while not job:
+            try:
+                _, job = post(found["port"], "/next", {"token": found["token"]})
+            except OSError:
+                time.sleep(link.STEP)
         reply = {"token": found["token"], "id": job["id"], **answer(job)}
         try:
             post(found["port"], "/done", reply)
         except OSError:
             pass
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def closing_copy(found, then=lambda: None, said=b"", late=False):
+    """Hold the port as another copy would, and close while a call waits.
+
+    said is how much of an answer it gets out. A late one hangs up on the
+    call first and gives up the port only when it is asked again.
+    """
+    holder = socket.create_server(("127.0.0.1", found["port"]))
+
+    def run():
+        if late:
+            holder.accept()[0].close()
+        peer, _ = holder.accept()
+        peer.recv(65536)
+        holder.close()
+        then()
+        peer.sendall(said)
+        peer.close()
 
     threading.Thread(target=run, daemon=True).start()
 
@@ -145,11 +173,57 @@ def test_a_second_copy_passes_its_commands_to_the_first(found, monkeypatch):
     monkeypatch.setattr(link, "_server", owner)
 
 
-def test_a_port_held_by_another_program_is_reported(found):
+@pytest.mark.parametrize("late", [False, True])
+def test_a_change_is_not_repeated_when_the_copy_passing_it_on_closes(
+    found, monkeypatch, late
+):
+    monkeypatch.setattr(link, "_run", lambda *job: pytest.fail("ran again"))
+    closing_copy(found, late=late)
+    with pytest.raises(ToolError, match="closed before .* check the mailbox"):
+        link.call("move", ids=["x"], folder="/Bills")
+
+
+@pytest.mark.parametrize(
+    "said", [b"", b"HTTP/1.0 200 OK\r\nContent-Length: 99\r\n\r\n{"]
+)
+def test_a_read_carries_on_when_the_copy_passing_it_on_closes(found, said):
+    def back():
+        addon(found, lambda job: {"result": [job["command"], job["args"]]})
+
+    closing_copy(found, back, said)
+    assert link.call("attachment", id="x") == ["attachment", {"id": "x"}]
+
+
+def test_a_read_that_carries_on_lets_the_addon_finish_first(found, monkeypatch):
+    monkeypatch.setattr(link, "PICKUP", 0.05)
+    closing_copy(
+        found, lambda: addon(found, lambda job: {"result": "found"}, after=0.5)
+    )
+    assert link.call("search") == "found"
+
+
+def test_a_copy_that_took_the_port_over_is_not_blamed(found):
+    heirs = []
+
+    def take_over():
+        link.listen()
+        heirs.append(link._server)
+        link._server = None
+
+    closing_copy(found, take_over)
+    with pytest.raises(ToolError, match="closed before the answer came"):
+        link.call("move", ids=["x"], folder="/Bills")
+    assert not link.busy()
+    link._server = heirs[0]
+
+
+@pytest.mark.parametrize("said", [b"not http\r\n\r\n", b""])
+def test_a_port_held_by_another_program_is_reported(found, said):
     def babble(listener):
-        peer, _ = listener.accept()
-        peer.sendall(b"not http\r\n\r\n")
-        peer.close()
+        while True:
+            peer, _ = listener.accept()
+            peer.sendall(said)
+            peer.close()
 
     with socket.socket() as other:
         other.bind(("127.0.0.1", found["port"]))
