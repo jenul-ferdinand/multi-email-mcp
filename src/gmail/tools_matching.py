@@ -304,11 +304,12 @@ def modify_messages(
     """Add or remove labels on up to 1,000 messages picked by id.
 
     Give the message_ids that search_threads lists, or the ids of single
-    messages. The id of a thread stands for its first message only. Archive:
-    remove INBOX. Mark read: remove UNREAD. Trash: add TRASH, which Gmail
-    empties after 30 days. To undo, reverse the labels on the same ids.
-    Trashing also takes a message out of the inbox, so to undo it remove
-    TRASH and add INBOX.
+    messages. The id of a thread stands for its first message only. An id
+    that is not in this mailbox is skipped with no error, and the count
+    returned includes it. Archive: remove INBOX. Mark read: remove UNREAD.
+    Trash: add TRASH, which Gmail empties after 30 days. To undo, reverse
+    the labels on the same ids. Trashing also takes a message out of the
+    inbox, so to undo it remove TRASH and add INBOX.
     """
     labels = _labels(add_label_ids, remove_label_ids)
     return _relabel(list(dict.fromkeys(message_ids)), labels)
